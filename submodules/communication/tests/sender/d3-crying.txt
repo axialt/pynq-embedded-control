@@ -1,0 +1,18 @@
+# Test D3 as a script (optional). Channel 1 keeps the heart-rate input alive.
+1 120
+2 10
+wait 8
+2 50
+wait 8
+2 100
+wait 8
+2 105
+wait 8
+2 once 130
+wait 5
+2 once 0
+wait 5
+2 off
+wait 8
+2 on
+wait 8

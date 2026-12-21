@@ -1,0 +1,9 @@
+title: Photodiode and LM324 follower, as built on 16 December
+parts: 5
+recommended: yes
+
+Proposal A after the bench test: R1 (27 kΩ) replaces the trimmer and Power 3 − goes to GND. A BPW34 photodiode in reverse bias gives a current that R1 turns into a voltage; C1 smooths the LED's 4.4 kHz PWM and one LM324 section buffers it into A1.
++ gain set by the trimmer, strong output into A1's 3.3 k load, never above 3.3 V
++ works with any LED colour, the detector is already tested with it
+- a 14-pin chip for one section, the other three parked
+- needs 5 V as well as 3.3 V

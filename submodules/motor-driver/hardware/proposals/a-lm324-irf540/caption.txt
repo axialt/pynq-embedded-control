@@ -1,0 +1,9 @@
+title: LM324 comparator and IRF540
+parts: 13
+recommended: yes
+
+One LM324 on 12 V turns each 3.3 V PWM into a 0 to 10.5 V gate drive for an IRF540 that pulls the motor's minus to ground, with a 1N4007 across each motor. An LM741 per channel does not work here: its inputs cannot go down to the 1.6 V reference and its output stays above the IRF540's threshold.
++ full 12 V on the motor, 0.08 ohm switch, nothing gets warm
++ does not invert: a crash or a floating pin leaves the motor off
+- a 14-pin chip for two sections, the other two parked
+- 13 parts, the gate edges take about 20 us

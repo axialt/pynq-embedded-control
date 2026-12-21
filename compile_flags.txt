@@ -1,0 +1,6 @@
+-std=gnu11
+-D_DEFAULT_SOURCE
+-Ivendor/libpynq-5EWC0-2023-v0.2.6/library
+-Ivendor/libpynq-5EWC0-2023-v0.2.6/platform
+-Isubmodules/heartbeat/firmware
+-Isim

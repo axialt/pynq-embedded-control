@@ -1,0 +1,5 @@
+title: Darlington high-side follower, with the backbone wires (built, works with the setup)
+parts: 18
+recommended: yes
+
+Per channel a BC550C and a BC560C turn the 3.3 V PWM into a 13.5 V drive for a TIP132 Darlington, which follows it and puts about 12 V on Motor + while the pin is high; Motor − is on GND. R5 and R6 keep the motor off while the pin is low or not driven. Martin's draft M3, with the PWM on AR10 and AR11 and the backbone wires: Bus 13 and Bus 14 bring the F and A regions from the decision board into A0 and A2, GND to Serial GND.

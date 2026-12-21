@@ -1,0 +1,9 @@
+title: One NE5532, two stages in one chip
+parts: 16
+recommended: no
+
+One NE5532 holds both stages: a fixed gain of 34, then a trimmer for 1 to 101 (34 to 3400 in all), with over 50 kHz of bandwidth. The same C3 and 3.3 V divider hand the audio to A0.
++ Widest gain range and lowest noise: works even if the cradle microphone is only 70 dB
++ Two stages but one 8-pin chip: one socket, two op-amps
+- 16 parts, and the wires between the two stages make it the busiest to build
+- More gain than the microphone probably needs: easy to set the trimmer too high and clip

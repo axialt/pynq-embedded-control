@@ -1,0 +1,9 @@
+title: TIP132 Darlington straight from the pin
+parts: 7
+recommended: no
+
+The PWM pin drives a TIP132 Darlington through a 220 ohm base resistor, one per channel, with a 1N4007 across each motor; no chip and no gate drive supply.
++ 7 parts, the simplest board, does not invert
++ no 12 V logic, so nothing to damage the PYNQ pin
+- the Darlington drops 1 to 1.5 V: the motor sees about 11 V, short of the course's 12 V, and it dissipates over 1 W at 1 A
+- base current of 3 to 7 mA from the pin: close to the pin's limit, measure it

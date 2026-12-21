@@ -1,0 +1,21 @@
+# Sender command file for test D5 (decision board smoke test): the heart rate falls in steps.
+# Channel 1 = heart rate (to Bus 11), channel 2 = crying (to Bus 12). Run on the sender board:
+#   ./main text < d5-falling-bpm.txt
+# Total time about 3 minutes. Lines starting with # are comments.
+1 240
+2 60
+wait 20
+1 215
+wait 25
+1 190
+wait 25
+1 165
+wait 25
+1 140
+wait 25
+1 115
+wait 25
+1 90
+wait 25
+1 70
+wait 30

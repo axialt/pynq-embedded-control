@@ -1,0 +1,1234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RYB 033 websim</title>
+<style>
+/* IDEA a bench instrument panel: one sticky bar of views, one accent (cobalt), scope glass and board LCDs stay black.
+   TYPE system sans for text, system mono for bytes and numbers; tabular figures wherever digits change.
+   LAYOUT one view at a time, hash routes; cards in a grid that stacks to one column on a phone. */
+:root{color-scheme:light;
+  --bg:#f4f5f7;--panel:#ffffff;--ink:#14181f;--soft:#5a6470;--edge:#d8dce2;--acc:#1f4fd8;--acc-ink:#ffffff;
+  --ok:#0f7a3d;--warn:#8a5a00;--bad:#c4122f;--glass:#06090b;--tone:#e9ecf1;
+  --c-true:#14181f;--c-meas:#1f4fd8;--c-alt:#0d8a78;--sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,"DejaVu Sans Mono",monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;
+  --bg:#0e1116;--panel:#171b22;--ink:#e8ebf0;--soft:#9aa3af;--edge:#2a303a;--acc:#7da2ff;--acc-ink:#0b1020;
+  --ok:#4fd58a;--warn:#e0b050;--bad:#ff6b81;--tone:#202631;--c-true:#e8ebf0;--c-meas:#7da2ff;--c-alt:#4fd1bd}}
+:root[data-theme=dark]{color-scheme:dark;
+  --bg:#0e1116;--panel:#171b22;--ink:#e8ebf0;--soft:#9aa3af;--edge:#2a303a;--acc:#7da2ff;--acc-ink:#0b1020;
+  --ok:#4fd58a;--warn:#e0b050;--bad:#ff6b81;--tone:#202631;--c-true:#e8ebf0;--c-meas:#7da2ff;--c-alt:#4fd1bd}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+html{scroll-padding-top:70px}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 var(--sans);overflow-x:clip}
+code,.mono{font-family:var(--mono);font-size:.92em}
+h1,h2,h3{text-wrap:balance}
+h1{font:700 clamp(24px,3.4vw,32px)/1.15 var(--sans);letter-spacing:-.01em;margin:0 0 4px}
+h2{font:700 18px/1.25 var(--sans);margin:0 0 10px}
+h3{font:700 15px/1.3 var(--sans);margin:0}
+a{color:var(--acc)}
+button,select,input{font:inherit}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px;border-radius:4px}
+
+/* top bar */
+.bar{position:sticky;top:0;z-index:20;background:var(--panel);border-bottom:1px solid var(--edge)}
+.bar>div{max-width:1240px;margin:0 auto;padding:0 max(3vw,16px);display:flex;align-items:center;gap:6px 24px;flex-wrap:wrap}
+.brand{font-weight:700;letter-spacing:-.01em;padding:10px 0;white-space:nowrap}
+.brand small{font-weight:500;color:var(--soft);margin-left:6px}
+.nav{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;margin-left:-10px}
+.nav::-webkit-scrollbar{display:none}
+.nav a{flex:none;display:block;padding:12px 12px 10px;color:var(--soft);text-decoration:none;font-weight:600;font-size:15px;white-space:nowrap;border-bottom:3px solid transparent}
+.nav a:hover{color:var(--ink)}
+.nav a[aria-current=page]{color:var(--ink);border-bottom-color:var(--acc)}
+@media(max-width:640px){.bar>div{gap:0}.brand{padding:8px 0 0;width:100%}.nav{margin-left:-12px;width:calc(100% + 12px)}}
+
+.wrap{max-width:1240px;margin:0 auto;padding:22px max(3vw,16px) 48px}
+.view[hidden]{display:none}
+.view>header{margin-bottom:16px}
+.what{margin:0;color:var(--soft);max-width:72ch}
+.view h1:focus{outline:none}
+
+/* shared controls */
+.card{background:var(--panel);border:1px solid var(--edge);border-radius:10px;padding:16px}
+.btn,.seg button,.seg a{font:600 14px var(--sans);min-height:40px;padding:0 14px;border-radius:8px;border:1px solid var(--edge);background:var(--panel);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;white-space:nowrap}
+.btn:hover,.seg button:hover,.seg a:hover{border-color:var(--soft)}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button[aria-pressed=true],.seg a[aria-current=true]{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
+.seg button:disabled,.btn:disabled{opacity:.4;cursor:default}
+select,input[type=number]{min-height:40px;border-radius:8px;border:1px solid var(--edge);background:var(--panel);color:var(--ink);padding:0 10px}
+input[type=range]{accent-color:var(--acc);width:100%;height:28px}
+.lab{display:block;font-size:14px;font-weight:600;margin-bottom:6px}
+.hint{font-size:13px;color:var(--soft);margin:4px 0 0}
+.chk{display:flex;align-items:center;gap:8px;font-size:15px;min-height:34px;cursor:pointer}
+.chk input{width:20px;height:20px;accent-color:var(--acc)}
+.sl{display:grid;grid-template-columns:minmax(0,1fr) 5.4em;gap:10px;align-items:center}
+.sl output{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap;font-size:15px}
+.row{margin-bottom:14px}
+
+/* simulation controls and headline */
+.head{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:12px 28px;align-items:center;margin-bottom:14px}
+.fig span{display:block;font-size:13px;color:var(--soft)}
+.fig b{display:block;font:700 clamp(34px,5vw,48px)/1.05 var(--sans);font-variant-numeric:tabular-nums;min-width:2.4ch}
+.fig .sm{font-size:13px;color:var(--soft);min-height:1.5em}
+.verdict{border:1px solid var(--edge);border-left:6px solid var(--soft);border-radius:8px;background:var(--panel);padding:8px 14px;min-height:4.6em}
+.verdict b{display:block;font-size:17px}
+.verdict span{font-size:14px;color:var(--soft);display:block}
+.verdict[data-s=good]{border-left-color:var(--ok)}.verdict[data-s=good] b{color:var(--ok)}
+.verdict[data-s=bad]{border-left-color:var(--bad)}.verdict[data-s=bad] b{color:var(--bad)}
+.verdict[data-s=run]{border-left-color:var(--acc)}
+.runbar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-bottom:10px}
+.runbar .btn{min-width:6.2em}
+details.set{margin-bottom:18px;background:var(--panel);border:1px solid var(--edge);border-radius:10px}
+details.set summary{cursor:pointer;padding:10px 14px;font-weight:600;font-size:14px}
+.setgrid{display:flex;flex-wrap:wrap;gap:12px 24px;padding:4px 14px 14px;align-items:end}
+.setgrid label{font-size:14px;font-weight:600;display:grid;gap:4px}
+.setgrid .gb{display:grid;grid-template-columns:150px 4.2em;gap:10px;align-items:center}
+.setgrid .gb output{font-variant-numeric:tabular-nums;font-weight:500}
+
+/* boards */
+.boards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+a.bd{display:block;background:var(--panel);border:1px solid var(--edge);border-radius:10px;padding:12px;color:inherit;text-decoration:none}
+a.bd:hover{border-color:var(--acc)}
+a.bd h3{display:flex;justify-content:space-between;gap:8px;margin-bottom:8px}
+a.bd h3 span{font:500 12px var(--sans);color:var(--soft);white-space:nowrap}
+a.bd p{white-space:pre-line;margin:8px 0 0;font:500 13px/1.45 var(--mono);color:var(--soft);min-height:3em}
+.bezel{border:6px solid #23272d;border-radius:8px;background:#000;overflow:hidden;line-height:0}
+.scr{display:block;width:100%;aspect-ratio:1}
+.more{font:600 13px var(--sans);color:var(--acc);display:block;margin-top:6px}
+
+/* buses */
+.buses{display:grid;gap:8px;margin:14px 0}
+.bus{display:grid;grid-template-columns:15em minmax(0,1fr) 12.5em;gap:6px 14px;align-items:center;background:var(--panel);border:1px solid var(--edge);border-radius:8px;padding:8px 12px}
+.bus b{display:block;font-size:15px}
+.bus small{font-size:13px;color:var(--soft)}
+.tick{font:500 13px/1.5 var(--mono);background:var(--glass);color:#d8f5c9;border-radius:6px;padding:6px 10px;white-space:nowrap;overflow:hidden;display:flex;justify-content:flex-end;height:2.4em;align-items:center}
+.tick i{font-style:normal;color:#6f7d75}
+.tick u{text-decoration:none;color:#ff7b8c;background:rgba(255,80,100,.18);border-radius:3px}
+.bus.cut .tick{opacity:.4}
+.bus .ctr{font-size:13px;color:var(--soft);font-variant-numeric:tabular-nums}
+.bus .chk{font-size:14px;min-height:30px}
+.bus .ctl2{display:grid;gap:0}
+
+.sysrow{display:grid;grid-template-columns:minmax(0,23em) minmax(0,1fr);gap:14px;align-items:start}
+.mx{display:grid;grid-template-columns:2.4em repeat(5,minmax(0,1fr));gap:4px;font-size:14px}
+.mx div{display:flex;align-items:center;justify-content:center;min-height:42px;border-radius:6px;position:relative}
+.mx .hd{color:var(--soft);font-weight:600;min-height:22px;font-size:13px}
+.mx .c{color:#111;font-weight:700;border:2px solid transparent;font-variant-numeric:tabular-nums}
+.mx .c.path{outline:2px dashed var(--ink);outline-offset:-6px}
+.mx .c.fail::after{content:"";position:absolute;inset:6px;background:linear-gradient(to top right,transparent 46%,rgba(0,0,0,.6) 48%,rgba(0,0,0,.6) 52%,transparent 54%)}
+.mx .c.try{border-color:var(--acc);border-width:3px}
+.mx .c.now{box-shadow:0 0 0 3px var(--ink)}
+.mxk{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--soft);margin-top:10px}
+.state{font-size:14px;margin:10px 0 0;color:var(--soft);min-height:3em}
+.tl{position:relative;height:420px}
+.tl canvas,.cv canvas{position:absolute;inset:0;width:100%;height:100%}
+.leg{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--soft);margin-top:8px}
+.leg i{display:inline-block;width:16px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.log{list-style:none;margin:0;padding:0;height:220px;overflow-y:auto;font:13px/1.55 var(--mono);border:1px solid var(--edge);border-radius:8px;background:var(--bg)}
+.log li{display:grid;grid-template-columns:4.6em minmax(0,1fr);gap:8px;padding:2px 10px;border-bottom:1px solid var(--edge)}
+.log time{color:var(--soft)}
+.log .good{color:var(--ok)}.log .bad{color:var(--bad)}.log .warn{color:var(--warn)}
+.log .none{display:block;color:var(--soft);padding:8px 10px}
+.gap{margin-top:14px}
+
+/* board detail */
+.tabs{margin-bottom:14px}
+.dgrid{display:grid;grid-template-columns:minmax(0,22em) minmax(0,1fr);gap:14px;align-items:start}
+.dgrid .bezel{max-width:480px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{border-bottom:1px solid var(--edge);padding:7px 8px 7px 0;text-align:left;vertical-align:top}
+th{font-weight:600;font-size:14px;color:var(--soft)}
+td.n{font-variant-numeric:tabular-nums;font-family:var(--mono);font-size:14px;white-space:nowrap}
+.tbl{overflow-x:auto}
+td code{white-space:nowrap}
+.cv{position:relative;height:230px}
+.cv.sc{height:clamp(220px,34vw,320px);background:var(--glass);border-radius:8px;overflow:hidden}
+
+/* circuits */
+.pickers{display:grid;gap:10px;margin-bottom:14px}
+.props{display:flex;flex-wrap:wrap;gap:8px}
+.props a{display:grid;gap:2px;min-width:12em;max-width:22em;padding:8px 12px;border:1px solid var(--edge);border-radius:8px;background:var(--panel);color:var(--ink);text-decoration:none;font-size:14px}
+.props a b{font-size:15px}
+.props a span{color:var(--soft);font-size:13px}
+.props a[aria-current=true]{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+.props a .badge,.badge{color:var(--acc-ink);font-size:12px}
+.badge{display:inline-block;font:700 12px var(--sans);color:var(--acc-ink);background:var(--ok);padding:1px 8px;border-radius:99px;margin-left:6px;vertical-align:1px}
+.cgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,22em);gap:14px;align-items:start}
+.vwr{position:relative;background:#fff;border:1px solid var(--edge);border-radius:10px;overflow:hidden}
+.vwr .vp{height:clamp(320px,72vh,760px);overflow:hidden;touch-action:pan-y;cursor:grab;position:relative}
+.vwr.zoomed .vp{touch-action:none}
+.vwr .vp img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain;transform-origin:0 0;user-select:none;-webkit-user-drag:none;max-width:none}
+.vtools{position:absolute;right:8px;top:8px;display:flex;gap:6px;z-index:2}
+.vtools .btn{min-width:40px;padding:0 10px;background:var(--panel)}
+.vhint{position:absolute;left:10px;bottom:8px;font-size:12px;color:#556;background:rgba(255,255,255,.85);padding:1px 8px;border-radius:99px}
+.vwr.full{position:fixed;inset:0;z-index:50;border-radius:0;border:0}
+.vwr.full .vp{height:100%}
+.pc ul{margin:6px 0 12px;padding:0;list-style:none;display:grid;gap:4px;font-size:15px}
+.pc li{padding-left:1.4em;position:relative}
+.pc li::before{position:absolute;left:0;font-weight:700}
+.pc .pro li::before{content:"+";color:var(--ok)}
+.pc .con li::before{content:"\2212";color:var(--bad)}
+.pc p{margin:8px 0}
+.empty{color:var(--soft)}
+
+/* heartbeat bench */
+.read{display:flex;gap:26px;align-items:flex-end;margin-bottom:14px}
+.read b{display:block;font:700 clamp(32px,5vw,48px)/1 var(--sans);font-variant-numeric:tabular-nums;min-width:2.6ch}
+.read span{font-size:14px;color:var(--soft);white-space:nowrap}
+.scope{position:relative;height:clamp(260px,42vw,420px);background:var(--glass);border-radius:10px;border:1px solid #1f262b;overflow:hidden}
+.scope canvas{position:absolute;inset:0;width:100%;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--soft);margin:8px 2px 18px}
+.legend i{display:inline-block;width:16px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.cols{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start}
+.uart{font:500 13px/1.6 var(--mono);background:var(--glass);color:#d8f5c9;border-radius:8px;padding:10px 12px;height:178px;overflow:hidden;white-space:pre}
+.nums{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;margin-bottom:14px}
+.nums b{display:block;font:700 28px/1.1 var(--sans);font-variant-numeric:tabular-nums}
+.nums span{font-size:13px;color:var(--soft)}
+.hist{position:relative;height:170px}
+.hist canvas{position:absolute;inset:0;width:100%;height:100%}
+.barr{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.lcdbtn{justify-content:center;margin:12px 0 14px}
+.foot{font-size:14px;color:var(--soft);margin-top:22px;max-width:80ch}
+.foot code{overflow-wrap:anywhere}
+.board{max-width:100%}
+.board .bezel{max-width:360px;margin:0 auto}
+
+@media(max-width:1100px){.boards{grid-template-columns:repeat(2,minmax(0,1fr))}.bus{grid-template-columns:minmax(0,1fr) 12.5em}.bus .tick{grid-column:1/-1;grid-row:2}}
+@media(max-width:960px){.cols{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.cols .score{grid-column:1/-1}.cgrid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:820px){.sysrow,.dgrid{grid-template-columns:minmax(0,1fr)}.head{grid-template-columns:auto auto;}.head .verdict{grid-column:1/-1}}
+@media(max-width:640px){.cols{grid-template-columns:minmax(0,1fr)}.board{order:-1}.boards{gap:10px}.bus{grid-template-columns:minmax(0,1fr);}.bus .ctl2{grid-template-columns:1fr 1fr;align-items:center}.tl{height:380px}.read{gap:18px}}
+@media(max-width:380px){.boards{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<header class="bar"><div>
+  <div class="brand">RYB 033 <small>websim</small></div>
+  <nav class="nav" id="nav" aria-label="Views">
+    <a href="#system" data-v="system">System</a>
+    <a href="#board" data-v="board">Boards</a>
+    <a href="#heartbeat" data-v="heartbeat">Heartbeat bench</a>
+    <a href="#circuits" data-v="circuits">Circuits</a>
+    <a href="#wiring" data-v="wiring">Wiring</a>
+  </nav>
+</div></header>
+
+<main class="wrap">
+
+<!-- System and Boards share the running simulation -->
+<section class="view" id="v-sim" hidden>
+  <header>
+    <h1 id="simTitle" tabindex="-1">System</h1>
+    <p class="what" id="simWhat"></p>
+  </header>
+  <div class="head">
+    <div class="fig"><span>Baby</span><b id="yLevel">K9</b><div class="sm" id="yStress">&nbsp;</div></div>
+    <div class="fig"><span>Elapsed</span><b id="yTime">0:00</b><div class="sm" id="ySpeedNow">&nbsp;</div></div>
+    <div class="verdict" id="yVerdict" data-s="run" aria-live="polite"><b id="yVerdictB">Calming</b><span id="yVerdictS">&nbsp;</span></div>
+  </div>
+  <div class="runbar">
+    <button class="btn pri" id="yPause">Pause</button>
+    <button class="btn" id="yReset">Restart</button>
+    <div class="seg" id="ySpeed" role="group" aria-label="Speed"><button data-v="1">1×</button><button data-v="4">4×</button><button data-v="16">16×</button><button data-v="64">64×</button><button data-v="256">256×</button></div>
+    <button class="btn" id="ySkip" title="Run as fast as possible until the baby is at rest">Skip to end</button>
+  </div>
+  <details class="set" id="ySet" open>
+    <summary>Baby and link settings</summary>
+    <div class="setgrid">
+      <label for="yMatrix">Baby's matrix<select id="yMatrix"><option value="0">Figure 4 of the Main Document</option><option value="1">Random matrix from seed</option></select></label>
+      <label for="ySeed">Seed<input id="ySeed" type="number" min="1" max="99999" value="1" style="width:7em"></label>
+      <label for="yGarble">Garbled bytes on all Buses<span class="gb"><input id="yGarble" type="range" min="0" max="20" step="1" value="0"><output id="yGarbleV" for="yGarble">0 %</output></span></label>
+      <label for="yTs">Ts, the decision's wait per move<select id="yTs"><option value="30">30 s (the board)</option><option value="20">20 s</option><option value="10">10 s</option><option value="5">5 s</option></select></label>
+    </div>
+  </details>
+
+  <div id="sysBody">
+    <div class="boards" id="cards"></div>
+    <div class="buses" id="buses"></div>
+    <div class="sysrow">
+      <div class="card">
+        <h2>The baby's matrix</h2>
+        <div class="mx" id="mx" role="grid" aria-label="True K level of each F and A cell"></div>
+        <div class="mxk"><span>K1 rest … K9 panic</span><span>black ring: the cradle's motion</span><span>blue edge: cell being tried</span><span>dashed: path kept</span><span>crossed: ruled out</span></div>
+        <p class="state" id="yState"></p>
+      </div>
+      <div class="card">
+        <h2>The run so far</h2>
+        <div class="tl"><canvas id="tl" aria-label="Stress, heart rate, crying and regions over time"></canvas></div>
+        <div class="leg"><span><i style="background:var(--c-true)"></i>true</span><span><i style="background:var(--c-meas)"></i>measured by the board / sent F</span><span><i style="background:var(--c-alt)"></i>sent A</span><span>dashed line: 10 min limit</span></div>
+      </div>
+    </div>
+    <div class="card gap">
+      <h2>What happened</h2>
+      <ol class="log" id="log" aria-label="Event log, newest first"></ol>
+    </div>
+  </div>
+
+  <div id="boardBody" hidden>
+    <div class="seg tabs" id="btabs" role="group" aria-label="Boards"></div>
+    <div class="dgrid">
+      <div class="card">
+        <h2 id="dName">Board</h2>
+        <div class="bezel"><canvas class="scr" id="dLcd" aria-label="The board's LCD"></canvas></div>
+        <p class="hint" id="dWhat"></p>
+      </div>
+      <div style="display:grid;gap:14px">
+        <div class="card"><h2>Live values</h2><div class="tbl"><table><tbody id="dVals"></tbody></table></div></div>
+        <div class="card"><h2>Pins and Buses</h2><div class="tbl"><table><thead><tr><th>Pin</th><th>Direction</th><th>Carries</th></tr></thead><tbody id="dPins"></tbody></table></div>
+          <div class="buses" id="dBuses"></div></div>
+      </div>
+    </div>
+    <div class="card gap" id="dScopeCard"><h2>Sensor signal at A1</h2><div class="cv sc"><canvas id="dScope" aria-label="Oscilloscope view of the heartbeat sensor signal"></canvas></div></div>
+    <div class="card gap"><h2 id="dChartH">History</h2><div class="cv"><canvas id="dChart" aria-label="History of this board's values"></canvas></div><div class="leg" id="dLeg"></div></div>
+  </div>
+</section>
+
+<!-- the heartbeat bench -->
+<section class="view" id="v-heartbeat" hidden>
+  <header>
+    <h1 tabindex="-1">Heartbeat bench</h1>
+    <p class="what">Group 033's real <code>beat.c</code> reads a model of the baby's wrist LED through our sensor circuit, sampled at 1 kHz like the board. Change the light, the circuit or the rate and watch the detector.</p>
+  </header>
+  <div class="read">
+    <div><b id="meas">--</b><span>BPM measured, <span id="trend">--</span></span></div>
+    <div><b id="setup">--</b><span id="setupl">BPM on the setup</span></div>
+  </div>
+
+  <div class="scope"><canvas id="scope" aria-label="Oscilloscope view of the sensor signal"></canvas></div>
+  <div class="legend">
+    <span><i style="background:#f5d300"></i>ch1 sensor at A1</span>
+    <span><i style="background:#2fd06d"></i>ch2 LED light</span>
+    <span><i style="background:#4aa8ff"></i>moving average</span>
+    <span><i style="background:#ff5fa0"></i>threshold</span>
+    <span>▲ green: a real beat · ▼ white: found · red: missed or false</span>
+  </div>
+
+  <div class="cols">
+    <div class="card">
+      <h2>The baby and the circuit</h2>
+      <div class="row"><label class="lab" for="source">Light source</label>
+        <select id="source" style="width:100%"></select>
+        <p class="hint">A recording is team 32's sensor reading of the real setup, turned back into LED light.</p></div>
+      <div class="row"><span class="lab">LED mode</span>
+        <div class="seg" id="mode"><button data-v="0">Square</button><button data-v="1">ECG</button></div></div>
+      <div class="row">
+        <label class="chk"><input type="checkbox" id="gl"> Glitches</label>
+        <label class="chk"><input type="checkbox" id="rv"> Rate variation (±8 % per beat)</label>
+        <label class="chk"><input type="checkbox" id="av"> Amplitude variation (70 to 100 %)</label></div>
+      <div class="row"><span class="lab">Heart rate</span>
+        <div class="seg" id="profile"><button data-v="steady">Steady</button><button data-v="up">Setup sweep up</button><button data-v="down">Sweep down</button><button data-v="calm">Calming run</button></div></div>
+      <div class="row sl"><input id="bpm" type="range" min="30" max="250" step="5" aria-label="Steady BPM"><output id="bpmv"></output></div>
+      <div class="row"><span class="lab">Our circuit</span>
+        <div class="sl"><input id="gain" type="range" min="0.05" max="3.2" step="0.05" aria-label="Gain"><output id="gainv"></output></div>
+        <p class="hint">Pot setting: volts at A1 with the LED fully on.</p>
+        <div class="sl"><input id="tau" type="range" min="0.2" max="10" step="0.1" aria-label="RC time constant"><output id="tauv"></output></div>
+        <p class="hint">RC filter (pot × 10 nF): takes out the LED's 4.4 kHz PWM.</p>
+        <div class="sl"><input id="amb" type="range" min="0" max="40" step="1" aria-label="Room light"><output id="ambv"></output></div>
+        <p class="hint">Room light reaching the sensor, flickering at 100 Hz.</p>
+        <div class="sl"><input id="noise" type="range" min="0" max="60" step="1" aria-label="Noise"><output id="noisev"></output></div>
+        <p class="hint">Random noise at the ADC.</p></div>
+      <label class="chk"><input type="checkbox" id="stalls"> No sampling thread: the LCD stops sampling 40 ms every 250 ms</label>
+    </div>
+
+    <div class="card board">
+      <h2>The board</h2>
+      <div class="bezel"><canvas id="lcd" class="scr" aria-label="The PYNQ LCD as ui.c draws it"></canvas></div>
+      <div class="barr lcdbtn"><button class="btn" id="btn0">BTN0: R-R plot</button><button class="btn" id="btn1">BTN1: new run</button></div>
+      <span class="lab">UART0 TX on AR1, to the decision board</span>
+      <div class="uart" id="uart"></div>
+    </div>
+
+    <div class="card score">
+      <h2>How the detector is doing</h2>
+      <div class="nums">
+        <div><b id="sbeats">0</b><span>real beats so far</span></div>
+        <div><b id="sbpm">-</b><span>BPM checks within 5</span></div>
+        <div><b id="smiss">0</b><span>missed</span></div>
+        <div><b id="sfalse">0</b><span>false beats</span></div>
+      </div>
+      <span class="lab">Last 60 s: measured (blue) and the setup (grey)</span>
+      <div class="hist"><canvas id="hist" aria-label="BPM over the last minute"></canvas></div>
+      <div class="barr">
+        <div class="seg" id="speed"><button data-v="0.25">¼×</button><button data-v="1">1×</button><button data-v="4">4×</button><button data-v="16">16×</button></div>
+        <button class="btn" id="pause">Pause</button>
+        <button class="btn" id="reset">Restart</button>
+      </div>
+    </div>
+  </div>
+  <p class="foot">The setup's LED, as measured by team 32: one beat is 101 steps of 600/BPM ms; square is 51 steps on and 50 off; the ECG is a fixed table of 101 levels (ours is the median beat of <code>ecg.sr</code>); a glitch replaces one or two steps with dark or 45 % light. The calming run is an example of how the rate could fall, not a measurement. Code: <code>sim/engine.c</code>, <code>submodules/heartbeat/firmware/beat.c</code>; rebuild with <code>make websim</code>.</p>
+</section>
+
+<!-- circuits -->
+<section class="view" id="v-circuits" hidden>
+  <header>
+    <h1 tabindex="-1">Circuits</h1>
+    <p class="what">The proposals for each module, drawn hole by hole on the submodule board. Pick a module, pick a proposal, zoom and drag the drawing.</p>
+  </header>
+  <div class="pickers">
+    <div class="seg" id="cMods" role="group" aria-label="Module"></div>
+    <div class="props" id="cProps" role="group" aria-label="Proposal"></div>
+  </div>
+  <div class="cgrid" id="cBody"></div>
+</section>
+
+<!-- wiring -->
+<section class="view" id="v-wiring" hidden>
+  <header>
+    <h1 tabindex="-1">Wiring</h1>
+    <p class="what">How the four boards talk: one UART line per signal on Bus 11 to 14, 9600 baud, and the jumpers each board needs. Source: <code>submodules/communication/README.md</code>.</p>
+  </header>
+  <div class="card">
+    <h2>The four links</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Signal</th><th>Sender</th><th>Bus</th><th>Receiver</th><th>Format</th><th>Rate</th></tr></thead>
+      <tbody>
+        <tr><td>BPM</td><td>heartbeat <code>AR1</code></td><td>11</td><td>decision <code>A0</code></td><td>text <code>120.00226\n</code>, 60 to 240</td><td>5 per s</td></tr>
+        <tr><td>Loudness</td><td>crying <code>A1</code></td><td>12</td><td>decision <code>A2</code></td><td>text <code>87.50000\n</code>, 10 to 100</td><td>20 per s</td></tr>
+        <tr><td>F region</td><td>decision <code>A1</code></td><td>13</td><td>motor <code>A0</code></td><td>one byte, 1 to 5</td><td>10 per s</td></tr>
+        <tr><td>A region</td><td>decision <code>A3</code></td><td>14</td><td>motor <code>A2</code></td><td>one byte, 1 to 5</td><td>10 per s</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+  <div class="card gap">
+    <h2>Jumpers on each submodule board</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Board</th><th>Jumpers</th></tr></thead>
+      <tbody>
+        <tr><td>heartbeat</td><td><code>AR1</code> to Bus 11; GND to Serial GND</td></tr>
+        <tr><td>crying</td><td><code>A1</code> to Bus 12; GND to Serial GND</td></tr>
+        <tr><td>decision</td><td>Bus 11 to <code>A0</code>; Bus 12 to <code>A2</code>; <code>A1</code> to Bus 13; <code>A3</code> to Bus 14; GND to Serial GND</td></tr>
+        <tr><td>motor</td><td>Bus 13 to <code>A0</code>; Bus 14 to <code>A2</code>; GND to Serial GND; its own 12 V stage</td></tr>
+      </tbody>
+    </table></div>
+    <p class="hint">Before the first run, power off, multimeter: every Bus line to GND must be open, and each must beep from one slot to the next. A high reads about 2.4 V at a screw terminal; the receivers read high from 2.0 V. The pins A1 and A3 on the decision board, A1 on the crying board are outputs on analog pins: they work on a good shield, check each one on its own board.</p>
+  </div>
+</section>
+</main>
+
+<script>/*@DATA@*/</script>
+<!--@LCD@-->
+<!--@SIM@-->
+<script>
+{
+const $ = id => document.getElementById(id);
+const K = 4096, MARKS = 64;
+const STATE = ["STARTING", "NO SIGNAL", "SEARCHING", "OK"];
+const TREND = ["--", "STABLE", "RISING", "FALLING"];
+const st = {source: "led", mode: 1, gl: true, rv: false, av: false, profile: "steady", bpm: 120,
+            gain: 2.5, tau: 1.5, amb: 3, noise: 3, stalls: false, speed: 1, paused: false};
+let M = null, recs = {}, profT0 = 0, nextUart = 200, nextHist = 0, uart = [], hist = [], sent = 0;
+let rr = [], rrHead = 0, rrPrev = -1, rrStart = 0, rrView = 0;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const mmss = s => { s = Math.max(0, Math.floor(s)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+const setT = (el, s) => { if (el._t !== s) { el._t = s; el.textContent = s; } };
+const setH = (el, s) => { if (el._h !== s) { el._h = s; el.innerHTML = s; } };
+const cssv = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+function b64(s) { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+
+function profileBpm(ms) {
+  const s = ms / 1000;
+  if (st.profile === "up") return Math.min(240, 60 + 5 * Math.floor(s / 2));
+  if (st.profile === "down") return Math.max(60, 240 - 5 * Math.floor(s / 2));
+  if (st.profile === "calm") {
+    const pts = [[0, 215], [20, 215], [30, 180], [45, 180], [55, 140], [70, 140], [80, 105], [95, 105], [105, 75], [120, 75], [128, 60]];
+    let v = 60;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [a, va] = pts[i], [b, vb] = pts[i + 1];
+      if (s >= a && s < b) { v = va + (vb - va) * (s - a) / (b - a); break; }
+    }
+    return Math.round(v / 5) * 5;
+  }
+  return st.bpm;
+}
+
+function circuit() { M._hs_circuit(st.gain, st.tau, st.amb / 100, st.noise); M._hs_stalls(st.stalls ? 1 : 0); }
+
+function restart() {
+  M._hs_reset(7);
+  circuit();
+  if (st.source === "led") { M._hs_led(st.mode, +st.gl, +st.rv, +st.av); M._hs_bpm(profileBpm(0)); }
+  else { const r = recs[st.source]; M._hs_recording(r.p, r.len, r.q, r.n); }
+  profT0 = 0; nextUart = 200; nextHist = 0; uart = []; hist = []; sent = 0;
+  rr = []; rrHead = 0; rrPrev = -1; rrStart = 0;
+  syncControls();
+}
+
+function syncControls() {
+  for (const [id, key] of [["mode", "mode"], ["profile", "profile"], ["speed", "speed"]])
+    for (const b of $(id).querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.v == st[key]));
+  const rec = st.source !== "led";
+  for (const b of document.querySelectorAll("#mode button, #profile button")) b.disabled = rec;
+  for (const id of ["gl", "rv", "av", "bpm"]) $(id).disabled = rec;
+  $("bpm").disabled = rec || st.profile !== "steady";
+  $("bpmv").textContent = st.profile === "steady" ? st.bpm + " BPM" : "profile";
+  $("gainv").textContent = st.gain.toFixed(2) + " V";
+  $("tauv").textContent = st.tau.toFixed(1) + " ms";
+  $("ambv").textContent = st.amb + " %";
+  $("noisev").textContent = st.noise + " mV";
+  $("pause").textContent = st.paused ? "Run" : "Pause";
+}
+
+function tick() {
+  const t = M._hs_t();
+  /* every found beat since the last tick: its R-R interval, as main.c records it */
+  const head = M._hs_marks_head(1), a = new Float64Array(M.HEAPF64.buffer, M._hs_marks(1), MARKS);
+  for (let i = Math.max(rrHead, head - MARKS); i < head; i++) {
+    const b = a[i % MARKS];
+    if (rrPrev >= 0 && b - rrPrev < 3000) rr.push([(b - rrStart) / 1000, b - rrPrev]);
+    rrPrev = b;
+  }
+  rrHead = head;
+  if (t >= nextUart) {
+    const b = M._hs_measured();
+    if (b > 0) {
+      sent++;
+      uart.push((t / 1000).toFixed(1).padStart(6) + " s  \"" + b.toFixed(5) + "\\n\"");
+      if (uart.length > 9) uart.shift();
+    }
+    nextUart += 200;
+  }
+  if (t >= nextHist) {
+    hist.push([t, M._hs_measured(), M._hs_truth()]);
+    while (hist.length && hist[0][0] < t - 60000) hist.shift();
+    nextHist += 250;
+  }
+}
+
+/* canvas helpers: CSS size times devicePixelRatio; null when the canvas is not on screen */
+function canvasFit(c) {
+  const cw = c.clientWidth, ch = c.clientHeight, d = window.devicePixelRatio || 1;
+  if (!cw || !ch) return null;
+  const w = Math.max(1, Math.round(cw * d)), h = Math.max(1, Math.round(ch * d));
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  return [c.getContext("2d"), w, h, d];
+}
+/* a board screen: 240 x 240 LCD pixels scaled to the canvas */
+function fitScreen(c) {
+  const f = canvasFit(c);
+  if (!f) return null;
+  f[0].setTransform(f[1] / 240, 0, 0, f[2] / 240, 0, 0);
+  return f[0];
+}
+
+/* the heartbeat sim (hs_*, the bench) or the one inside the system (ry_*) */
+function waves(p) {
+  const f = k => new Float32Array(M.HEAPF32.buffer, M["_" + p + "_wave"](k), K);
+  return {n: M["_" + p + "_wave_count"](), h: M["_" + p + "_wave_head"](), t: f(0), v: f(1), avg: f(2), thr: f(3), led: f(4)};
+}
+function marks(det, p) {
+  const a = new Float64Array(M.HEAPF64.buffer, M["_" + p + "_marks"](det), MARKS), h = M["_" + p + "_marks_head"](det), out = [];
+  for (let i = Math.max(0, h - MARKS); i < h; i++) out.push(a[i % MARKS]);
+  return out;
+}
+
+function drawScope(c, w, now, p) {
+  const f = canvasFit(c);
+  if (!f) return;
+  const [g, W, H, d] = f;
+  const span = 3000, t0 = now - span;
+  const X = t => (t - t0) / span * W, Y = v => H - v / 4 * H;
+  g.fillStyle = "#06090b"; g.fillRect(0, 0, W, H);
+  g.strokeStyle = "rgba(255,255,255,.09)"; g.lineWidth = 1;
+  for (let i = 1; i < 10; i++) { g.beginPath(); g.moveTo(i * W / 10, 0); g.lineTo(i * W / 10, H); g.stroke(); }
+  for (let i = 1; i < 8; i++) { g.beginPath(); g.moveTo(0, i * H / 8); g.lineTo(W, i * H / 8); g.stroke(); }
+  const line = (arr, col, lw, map, dash) => {
+    g.strokeStyle = col; g.lineWidth = lw * d; g.setLineDash(dash ? dash.map(x => x * d) : []); g.beginPath();
+    let first = true;
+    for (let i = 0; i < w.n; i++) {
+      const k = (w.h - w.n + i + K) % K, t = w.t[k];
+      if (t < t0) continue;
+      const y = map(arr[k]);
+      if (first) { g.moveTo(X(t), y); first = false; } else g.lineTo(X(t), y);
+    }
+    g.stroke(); g.setLineDash([]);
+  };
+  const band = H * 0.16;
+  line(w.led, "rgba(47,208,109,.85)", 1.2, v => 8 * d + (1 - v) * band);
+  line(w.avg, "#4aa8ff", 1.2, Y, [6, 4]);
+  line(w.thr, "#ff5fa0", 1.2, Y);
+  line(w.v, "#f5d300", 1.6, Y);
+  const truth = marks(0, p).filter(t => t > t0 && t < now), det = marks(1, p).filter(t => t > t0 && t < now);
+  const settled = now - 150;
+  for (const t of truth) {
+    const hit = det.some(x => x >= t - 40 && x <= t + 80), x = X(t);
+    g.fillStyle = hit || t > settled ? "#2fd06d" : "#ff4d5e";
+    g.beginPath(); g.moveTo(x, band + 14 * d); g.lineTo(x - 6 * d, band + 4 * d); g.lineTo(x + 6 * d, band + 4 * d); g.fill();
+  }
+  for (const t of det) {
+    const ok = truth.some(x => t >= x - 40 && t <= x + 80) || t > settled || t < t0 + 300, x = X(t);
+    g.strokeStyle = "rgba(255,255,255,.18)"; g.lineWidth = d; g.beginPath(); g.moveTo(x, band + 16 * d); g.lineTo(x, H); g.stroke();
+    g.fillStyle = ok ? "#ffffff" : "#ff4d5e";
+    g.beginPath(); g.moveTo(x, H - 16 * d); g.lineTo(x - 6 * d, H - 4 * d); g.lineTo(x + 6 * d, H - 4 * d); g.fill();
+  }
+  g.fillStyle = "rgba(255,255,255,.7)"; g.font = 12 * d + "px system-ui, sans-serif";
+  g.fillText("LED", 8 * d, band + 30 * d);
+  g.fillText("1  500 mV/div   300 ms/div", 8 * d, H - 24 * d);
+  g.textAlign = "right"; g.fillText("t = " + (now / 1000).toFixed(1) + " s", W - 8 * d, H - 24 * d); g.textAlign = "left";
+}
+
+/* the LCD exactly as ui.c lays it out, 240 x 240, y is the text's bottom */
+/* the R-R view, as ui_rr() draws it */
+function drawRR(g) {
+  g.fillStyle = "#000"; g.fillRect(0, 0, 240, 240);
+  g.textBaseline = "bottom"; g.font = "bold 16px monospace";
+  let lo = 1e9, hi = 0, tmax = 60;
+  for (const [t, v] of rr) { lo = Math.min(lo, v); hi = Math.max(hi, v); tmax = Math.max(tmax, t); }
+  if (!rr.length) { lo = 200; hi = 1000; }
+  const loMs = Math.floor(lo / 100) * 100, hiMs = (Math.floor(hi / 100) + 1) * 100, tEnd = (Math.floor(tmax / 60) + 1) * 60;
+  const X0 = 44, X1 = 231, Y0 = 40, Y1 = 196, w = X1 - X0;
+  g.fillStyle = "#fff"; g.fillText("R-R INTERVAL  " + rr.length + " beats", 8, 20);
+  g.fillStyle = "#8c8c8c";
+  g.fillText("ms", 4, Y0 - 2); g.fillText(String(hiMs).padStart(4), 4, Y0 + 14); g.fillText(String(loMs).padStart(4), 4, Y1);
+  g.fillText("0", X0 - 4, Y1 + 18); g.fillText("time", 92, Y1 + 18);
+  g.textAlign = "right"; g.fillText(tEnd + "s", X1, Y1 + 18); g.textAlign = "left";
+  g.strokeStyle = "#8c8c8c"; g.lineWidth = 1;
+  g.beginPath(); g.moveTo(X0 + .5, Y0); g.lineTo(X0 + .5, Y1 + .5); g.lineTo(X1, Y1 + .5); g.stroke();
+  const cmin = new Array(w + 1).fill(9999), cmax = new Array(w + 1).fill(-1);
+  for (const [t, v] of rr) {
+    const x = Math.floor(t / tEnd * w), y = Math.max(Y0, Math.min(Y1 - 1, Y1 - Math.floor((v - loMs) / (hiMs - loMs) * (Y1 - Y0))));
+    if (x < 0 || x > w) continue;
+    cmin[x] = Math.min(cmin[x], y); cmax[x] = Math.max(cmax[x], y);
+  }
+  g.fillStyle = "#00ff00";
+  for (let x = 1; x <= w; x++) if (cmax[x] >= 0) g.fillRect(X0 + x, cmin[x], 1, cmax[x] - cmin[x] + 1);
+}
+
+
+function drawLcd() {
+  const g = fitScreen($("lcd"));
+  if (!g) return;
+  if (rrView) { drawRR(g); return; }
+  hbScreen(g, waves("hs"), {now: M._hs_t(), bpm: M._hs_measured(), state: M._hs_state(), trend: M._hs_trend(), marks: marks(1, "hs"), sent});
+}
+
+/* the heartbeat board's screen, as ui.c draws it; d: now, bpm, state, trend, marks, sent */
+function hbScreen(g, w, d) {
+  const now = d.now, bpm = d.bpm, ok = bpm > 0, col = ok ? "#00ff00" : "#ffff00";
+  g.fillStyle = "#000"; g.fillRect(0, 0, 240, 240);
+  g.textBaseline = "bottom";
+  g.font = "bold 16px monospace"; g.fillStyle = "#fff"; g.fillText("HEARTBEAT  " + STATE[d.state], 8, 22);
+  g.font = "bold 32px monospace"; g.fillStyle = col; g.fillText(ok ? String(Math.round(bpm)).padStart(3) : " --", 8, 72);
+  g.font = "bold 16px monospace"; g.fillText("BPM " + TREND[d.trend], 64, 66);
+  g.strokeStyle = "#808080"; g.lineWidth = 1; g.strokeRect(8.5, 86.5, 223, 100);
+  const t0 = now - 1500;
+  let lo = 9, hi = -9;
+  const vals = new Array(300).fill(-9);
+  for (let i = 0; i < w.n; i++) {
+    const k = (w.h - w.n + i + K) % K, t = w.t[k];
+    if (t < t0) continue;
+    const slot = Math.min(299, Math.floor((t - t0) / 5));
+    if (w.v[k] > vals[slot]) vals[slot] = w.v[k];
+  }
+  for (let i = 0; i < 300; i++) { if (vals[i] < -1) vals[i] = i ? vals[i - 1] : 0; lo = Math.min(lo, vals[i]); hi = Math.max(hi, vals[i]); }
+  const vmin = lo, vmax = hi;
+  if (hi - lo < 0.05) hi = lo + 0.05;
+  const r = hi - lo; lo -= r * 0.05; hi += r * 0.05;
+  const Y = v => Math.max(87, Math.min(185, 186 - (v - lo) / (hi - lo) * 100));
+  const ty = 186 - (w.thr[(w.h - 1 + K) % K] - lo) / (hi - lo) * 100;
+  if (ty > 86 && ty < 186) { g.beginPath(); g.moveTo(9, ty); g.lineTo(230, ty); g.stroke(); }
+  g.strokeStyle = "#00ffff"; g.beginPath();
+  for (let i = 0; i < 300; i++) { const x = 9 + i * 221 / 300; i ? g.lineTo(x, Y(vals[i])) : g.moveTo(x, Y(vals[i])); }
+  g.stroke();
+  g.strokeStyle = "#ff0000";
+  for (const t of d.marks) if (t > t0 && t <= now) { const x = 9 + (t - t0) / 5 * 221 / 300; g.beginPath(); g.moveTo(x, 176); g.lineTo(x, 185); g.stroke(); }
+  g.font = "bold 16px monospace"; g.fillStyle = "#00ffff";
+  g.fillText(vmin.toFixed(2) + "-" + vmax.toFixed(2) + "V  1.5s  tx " + d.sent, 8, 206);
+}
+
+function drawHist() {
+  const f = canvasFit($("hist"));
+  if (!f) return;
+  const [g, W, H, d] = f;
+  const css = getComputedStyle(document.body), acc = getComputedStyle($("sbpm")).color;
+  g.clearRect(0, 0, W, H);
+  if (!hist.length) return;
+  const now = hist[hist.length - 1][0], vals = hist.flatMap(h => [h[1], h[2]]).filter(v => v > 0);
+  let lo = Math.min(...vals, 200) - 10, hi = Math.max(...vals, 60) + 10;
+  const L = 34 * d, X = t => L + (t - (now - 60000)) / 60000 * (W - L), Y = v => H - 6 * d - (v - lo) / (hi - lo) * (H - 14 * d);
+  g.strokeStyle = css.getPropertyValue("--edge") || "#ccc"; g.fillStyle = css.color; g.font = 12 * d + "px Inter, sans-serif"; g.lineWidth = d;
+  for (const v of [Math.ceil(lo / 40) * 40, Math.ceil(lo / 40) * 40 + 40, Math.ceil(lo / 40) * 40 + 80, Math.ceil(lo / 40) * 40 + 120]) {
+    if (v > hi) break;
+    g.globalAlpha = .25; g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(W, Y(v)); g.stroke(); g.globalAlpha = .7; g.fillText(v, 0, Y(v) + 4 * d);
+  }
+  g.globalAlpha = 1;
+  const plot = (i, col, lw) => { g.strokeStyle = col; g.lineWidth = lw * d; g.beginPath(); let on = false;
+    for (const h of hist) { if (h[i] <= 0) { on = false; continue; } on ? g.lineTo(X(h[0]), Y(h[i])) : g.moveTo(X(h[0]), Y(h[i])); on = true; } g.stroke(); };
+  plot(2, "rgba(128,128,128,.8)", 4);
+  plot(1, "#2f63ff", 2);
+}
+
+function drawNumbers() {
+  const p = M._hs_score() >> 2, sc = M.HEAP32.subarray(p, p + 6);
+  const bpm = M._hs_measured(), tr = M._hs_truth();
+  $("meas").textContent = bpm > 0 ? bpm.toFixed(0) : "--";
+  $("setup").textContent = tr > 0 ? tr.toFixed(0) : "--";
+  $("setupl").textContent = st.source === "led" ? "BPM on the setup" : tr > 0 ? "BPM in the recording" : "recording restarts";
+  $("trend").textContent = TREND[M._hs_trend()].toLowerCase();
+  $("sbeats").textContent = sc[0];
+  $("smiss").textContent = sc[2];
+  $("sfalse").textContent = sc[3];
+  $("smiss").style.color = sc[2] ? "var(--bad)" : "";
+  $("sfalse").style.color = sc[3] ? "var(--bad)" : "";
+  $("sbpm").textContent = sc[4] ? Math.round(100 * sc[5] / sc[4]) + " %" : "-";
+  $("uart").textContent = uart.join("\n") || "nothing sent yet: no valid BPM";
+}
+
+
+function drawNumbers() {
+  const p = M._hs_score() >> 2, sc = M.HEAP32.subarray(p, p + 6);
+  const bpm = M._hs_measured(), tr = M._hs_truth();
+  $("meas").textContent = bpm > 0 ? bpm.toFixed(0) : "--";
+  $("setup").textContent = tr > 0 ? tr.toFixed(0) : "--";
+  $("setupl").textContent = st.source === "led" ? "BPM on the setup" : tr > 0 ? "BPM in the recording" : "recording restarts";
+  $("trend").textContent = TREND[M._hs_trend()].toLowerCase();
+  $("sbeats").textContent = sc[0];
+  $("smiss").textContent = sc[2];
+  $("sfalse").textContent = sc[3];
+  $("smiss").style.color = sc[2] ? "var(--bad)" : "";
+  $("sfalse").style.color = sc[3] ? "var(--bad)" : "";
+  $("sbpm").textContent = sc[4] ? Math.round(100 * sc[5] / sc[4]) + " %" : "-";
+  $("uart").textContent = uart.join("\n") || "nothing sent yet: no valid BPM";
+}
+
+function frameBench(dt) {
+  if (!st.paused) {
+    let left = dt * st.speed;
+    while (left > 0) {
+      const c = Math.min(50, left);
+      if (st.source === "led") M._hs_bpm(profileBpm(M._hs_t() - profT0));
+      M._hs_run(c);
+      tick();
+      left -= c;
+    }
+  }
+  const w = waves("hs");
+  drawScope($("scope"), w, M._hs_t(), "hs"); drawLcd(); drawHist(); drawNumbers();
+}
+
+function bindBench() {
+  const sel = $("source");
+  sel.innerHTML = '<option value="led">Baby LED model</option>' + Object.keys(RECS).map(n => '<option value="' + n + '">Recording: ' + n + '</option>').join("");
+  sel.value = st.source;
+  sel.onchange = () => { st.source = sel.value; restart(); };
+  for (const [id, key, num] of [["mode", "mode", true], ["profile", "profile", false], ["speed", "speed", true]])
+    $(id).onclick = e => { const b = e.target.closest("button"); if (!b || b.disabled) return;
+      st[key] = num ? Number(b.dataset.v) : b.dataset.v;
+      if (key === "mode") M._hs_led(st.mode, +st.gl, +st.rv, +st.av);
+      if (key === "profile") profT0 = M._hs_t();
+      syncControls(); };
+  for (const id of ["gl", "rv", "av"]) { $(id).checked = st[id]; $(id).onchange = () => { st[id] = $(id).checked; M._hs_led(st.mode, +st.gl, +st.rv, +st.av); }; }
+  $("stalls").checked = st.stalls; $("stalls").onchange = () => { st.stalls = $("stalls").checked; circuit(); };
+  for (const id of ["bpm", "gain", "tau", "amb", "noise"]) { $(id).value = st[id]; $(id).oninput = () => { st[id] = Number($(id).value); circuit(); syncControls(); }; }
+  $("pause").onclick = () => { st.paused = !st.paused; syncControls(); };
+  $("reset").onclick = restart;
+  $("btn0").onclick = () => { rrView = 1 - rrView; $("btn0").textContent = rrView ? "BTN0: live view" : "BTN0: R-R plot"; };
+  $("btn1").onclick = () => { rr = []; rrPrev = -1; rrStart = M._hs_t(); };
+}
+
+
+/* =============== the whole system: ry_* =============== */
+const S = SYS;
+const gk = n => M._ry_get(S[n]);
+const gt = n => M.UTF8ToString(M._ry_text(S[n]));
+const num = (v, n) => typeof v === "number" && isFinite(v) ? v.toFixed(n) : "-";
+const CAP_S = 1800, LIMIT_S = 600;
+const Y = {speed: 1, paused: false, skipping: false, acc: 0, matrix: 0, seed: 1, garble: 0, ts: 30, cut: [0, 0, 0, 0]};
+let evLog = [], logDirty = true, prev = null, lastObs = -1e9, capNoted = false;
+
+const BOARDS = [
+  {id: "heartbeat", name: "Heartbeat", io: "A1 in, AR1 out", buses: [0],
+   what: "Reads the wrist LED through our photodiode circuit at 1 kHz, finds the beats with beat.c and sends the BPM as text every 200 ms.",
+   pins: [["A1", "in", "sensor circuit output, 0 to 3.3 V"], ["AR1", "out", "UART0 TX, Bus 11: BPM as text"], ["GND", "", "jumper to Serial GND"]]},
+  {id: "crying", name: "Crying", io: "A0 in, A1 out", buses: [1],
+   what: "Turns the microphone circuit's loudness into a percent with loudness.c and sends it as text, 20 times a second.",
+   pins: [["A0", "in", "microphone circuit output, 0 to about 2.1 V"], ["A1", "out", "UART1 TX, Bus 12: loudness % as text (an analog pin used as output)"], ["GND", "", "jumper to Serial GND"]]},
+  {id: "decision", name: "Decision", io: "A0, A2 in, A1, A3 out", buses: [0, 1, 2, 3],
+   what: "Averages BPM and loudness each second, estimates the stress and searches the 5 × 5 matrix of F and A regions for the cell where the baby rests.",
+   pins: [["A0", "in", "UART0 RX, Bus 11: BPM text"], ["A2", "in", "UART1 RX, Bus 12: loudness text"], ["A1", "out", "UART0 TX, Bus 13: F region byte (an analog pin used as output)"], ["A3", "out", "UART1 TX, Bus 14: A region byte (an analog pin used as output)"], ["GND", "", "jumper to Serial GND"]]},
+  {id: "motor", name: "Motor", io: "A0, A2 in, AR10, AR11 out", buses: [2, 3],
+   what: "Accepts a region after the same byte twice in a row, turns it into a PWM duty for each channel and keeps the last regions if the line goes quiet.",
+   pins: [["A0", "in", "UART0 RX, Bus 13: F region byte"], ["A2", "in", "UART1 RX, Bus 14: A region byte"], ["AR10", "out", "PWM for F, to the 12 V motor stage"], ["AR11", "out", "PWM for A, to the 12 V motor stage"], ["GND", "", "jumper to Serial GND"]]}
+];
+const BUS = [
+  {n: 11, from: "heartbeat", to: "decision", fmt: "text", what: "BPM as text, every 200 ms"},
+  {n: 12, from: "crying", to: "decision", fmt: "text", what: "loudness % as text, 20 per s"},
+  {n: 13, from: "decision", to: "motor", fmt: "byte", what: "F region byte 1 to 5, every 100 ms"},
+  {n: 14, from: "decision", to: "motor", fmt: "byte", what: "A region byte 1 to 5, every 100 ms"}
+];
+const noRead = v => v <= -99 ? "no reading" : num(v, 1);
+const VALS = {
+  heartbeat: () => [["BPM measured", gk("K_HB_BPM") > 0 ? num(gk("K_HB_BPM"), 1) : "none"], ["BPM the LED shows", num(gk("K_BPM_TRUE"), 0)],
+    ["State", gt("T_HB_STATE")], ["Trend", gt("T_HB_TREND")], ["Detector threshold", num(gk("K_HB_THRESHOLD"), 2) + " V"], ["Lines sent on Bus 11", gk("K_HB_SENT")]],
+  crying: () => [["Loudness sent", num(gk("K_CRY_PCT"), 1) + " %"], ["Crying the speaker plays", num(gk("K_CRY_TRUE"), 0) + " %"],
+    ["State", gt("T_CRY_STATE")], ["Trend", gt("T_CRY_TREND")], ["Voltage at A0", num(gk("K_CRY_VOLTS"), 3) + " V"], ["Lines sent on Bus 12", gk("K_CRY_SENT")]],
+  decision: () => [["Mode", gt("T_DM_MODE")], ["Last result", gt("T_DM_RESULT")], ["Error", gt("T_DM_ERROR")],
+    ["BPM read (last second)", noRead(gk("K_DM_BPM"))], ["Crying read (last second)", noRead(gk("K_DM_CRY"))], ["Stress estimate", gk("K_DM_STRESS") < 0 ? "none" : num(gk("K_DM_STRESS"), 1) + " %"],
+    ["Region sent, F and A", gk("K_DM_F") + " and " + gk("K_DM_A")], ["Cell being tried", "F" + gk("K_DM_TRYING_F") + " A" + gk("K_DM_TRYING_A")],
+    ["Moves, panics", gk("K_DM_MOVES") + ", " + gk("K_DM_PANICS")], ["Path length", gk("K_DM_PATH_LEN")], ["Seconds before it judges", gk("K_DM_WAIT_S")], ["Ts", gk("K_DM_TS") + " s"]],
+  motor: () => [["Regions applied, F and A", gk("K_MO_F") + " and " + gk("K_MO_A")], ["Duty F, A", num(gk("K_MO_DUTY_F"), 1) + " %, " + num(gk("K_MO_DUTY_A"), 1) + " %"],
+    ["Link", gk("K_MO_QUIET") ? "LOST, holding" : gk("K_MO_F") && gk("K_MO_A") ? "OK" : "waiting"],
+    ["Bytes accepted, F and A", gk("K_MO_BYTES_F") + " and " + gk("K_MO_BYTES_A")], ["Bytes rejected", gk("K_MO_REJECTED")],
+    ["Cradle motion, F and A", gk("K_ROCK_F") + " and " + gk("K_ROCK_A")]]
+};
+function drawBoard(id, g) {
+  const t = gk("K_T_MS");
+  if (id === "heartbeat")
+    hbScreen(g, waves("ry"), {now: t, bpm: gk("K_HB_BPM"), state: gk("K_HB_STATE"), trend: gk("K_HB_TREND"), marks: marks(1, "ry"), sent: gk("K_HB_SENT")});
+  else if (id === "crying")
+    drawCryingLcd(g, {pct: gk("K_CRY_PCT"), state: gt("T_CRY_STATE"), trend: gt("T_CRY_TREND"), level: gk("K_CRY_VOLTS"), sent: gk("K_CRY_SENT"), saturated: false, dropped: 0, overruns: 0});
+  else if (id === "decision") {
+    const s = gk("K_DM_STRESS");
+    drawDecisionLcd(g, {mode: gt("T_DM_MODE"), result: gt("T_DM_RESULT"), error: gt("T_DM_ERROR"), F: gk("K_DM_F"), A: gk("K_DM_A"), stress: s,
+      level: s < 0 ? 0 : Math.max(1, Math.min(9, Math.floor((s - 10) / 11.25 + 0.5) + 1)), bpm: gk("K_DM_BPM"), cry: gk("K_DM_CRY"),
+      moves: gk("K_DM_MOVES"), panics: gk("K_DM_PANICS"), seconds: t / 1000, demo: false, cryWarning: false});
+  } else
+    drawMotorLcd(g, {status: gk("K_MO_QUIET") ? "LINK LOST" : gk("K_MO_F") && gk("K_MO_A") ? "LINK OK" : "WAITING", region: [gk("K_MO_F"), gk("K_MO_A")],
+      duty: [gk("K_MO_DUTY_F"), gk("K_MO_DUTY_A")], bytes: [gk("K_MO_BYTES_F"), gk("K_MO_BYTES_A")], rejected: [gk("K_MO_REJECTED"), 0]});
+}
+function cardText(id) {
+  if (id === "heartbeat") return (gk("K_HB_BPM") > 0 ? Math.round(gk("K_HB_BPM")) + " BPM  " : "-- BPM  ") + gt("T_HB_STATE") + "\nBus 11: " + gk("K_HB_SENT") + " lines";
+  if (id === "crying") return num(gk("K_CRY_PCT"), 0) + " %  " + gt("T_CRY_STATE") + "\nBus 12: " + gk("K_CRY_SENT") + " lines";
+  if (id === "decision") return "F" + gk("K_DM_F") + " A" + gk("K_DM_A") + "  " + gt("T_DM_MODE") + "\nmoves " + gk("K_DM_MOVES") + "  panics " + gk("K_DM_PANICS");
+  return "F" + gk("K_MO_F") + " A" + gk("K_MO_A") + "  " + num(gk("K_MO_DUTY_F"), 0) + "% " + num(gk("K_MO_DUTY_A"), 0) + "%\n" + (gk("K_MO_QUIET") ? "LINK LOST" : "link ok");
+}
+
+/* ---- the Bus rows: the last bytes delivered, bytes that break the format shown in red ---- */
+function tickHtml(i) {
+  const n = M._ry_link_log_n(i);
+  if (!n) return "<i>no byte has arrived yet</i>";
+  const text = BUS[i].fmt === "text", cnt = text ? 46 : 36, log = new Uint8Array(M.HEAPU8.buffer, M._ry_link_log(i), 512);
+  const toks = [];
+  for (let k = Math.max(0, n - cnt); k < n; k++) {
+    const c = log[k % 512];
+    if (text) {
+      if (c === 10) toks.push(["i", "↵"]);
+      else if ((c >= 48 && c <= 57) || c === 46 || c === 45) toks.push(["", String.fromCharCode(c)]);
+      else toks.push(["u", c >= 32 && c < 127 ? String.fromCharCode(c) : "·"]);
+    } else {
+      if (c >= 1 && c <= 5) toks.push(["", String(c) + " "]);
+      else toks.push(["u", "0x" + c.toString(16).padStart(2, "0") + " "]);
+    }
+  }
+  let out = "", cls = null, run = "";
+  const flush = () => { if (run) out += cls ? "<" + cls + ">" + esc(run) + "</" + cls + ">" : esc(run); run = ""; };
+  for (const [c, s] of toks) { if (c !== cls) { flush(); cls = c; } run += s; }
+  flush();
+  return out;
+}
+function makeBus(i, host) {
+  const b = BUS[i], el = document.createElement("div");
+  el.className = "bus";
+  el.innerHTML = '<div><b>Bus ' + b.n + '</b><small>' + b.from + ' to ' + b.to + ', ' + b.what + '</small></div>' +
+    '<div class="tick mono" role="img" aria-label="Last bytes on Bus ' + b.n + '"></div>' +
+    '<div class="ctl2"><label class="chk"><input type="checkbox"> Cut this line</label><span class="ctr"></span></div>';
+  host.appendChild(el);
+  const o = {i, el, tick: el.querySelector(".tick"), ctr: el.querySelector(".ctr"), box: el.querySelector("input")};
+  o.box.onchange = () => { Y.cut[i] = o.box.checked ? 1 : 0; M._ry_cut(i, Y.cut[i]); };
+  return o;
+}
+function updateBus(o) {
+  const i = o.i;
+  setH(o.tick, Y.cut[i] ? '<i>line cut: nothing arrives</i>' : tickHtml(i));
+  setT(o.ctr, "sent " + gk("K_LINK_SENT" + i) + ", garbled " + gk("K_LINK_GARBLED" + i));
+  o.el.classList.toggle("cut", !!Y.cut[i]);
+  if (document.activeElement !== o.box) o.box.checked = !!Y.cut[i];
+}
+
+/* ---- the matrix ---- */
+const mxCells = [];
+function buildMatrix() {
+  const mx = $("mx");
+  let h = '<div class="hd">A \\ F</div>';
+  for (let f = 1; f <= 5; f++) h += '<div class="hd">F' + f + '</div>';
+  for (let a = 1; a <= 5; a++) {
+    h += '<div class="hd">A' + a + '</div>';
+    for (let f = 1; f <= 5; f++) h += '<div class="c" id="mx' + a + f + '"></div>';
+  }
+  mx.innerHTML = h;
+  for (let a = 0; a < 5; a++) { mxCells.push([]); for (let f = 0; f < 5; f++) mxCells[a].push($("mx" + (a + 1) + (f + 1))); }
+}
+let mxSig = "";
+function updateMatrix() {
+  const m = new Int32Array(M.HEAPU8.buffer, M._ry_matrix(), 25), fl = new Int32Array(M.HEAPU8.buffer, M._ry_failed(), 25);
+  const pa = new Int32Array(M.HEAPU8.buffer, M._ry_path(), 18), pl = gk("K_DM_PATH_LEN");
+  const rf = gk("K_ROCK_F"), ra = gk("K_ROCK_A"), tf = gk("K_DM_TRYING_F"), ta = gk("K_DM_TRYING_A");
+  const sig = [m.join(), fl.join(), pa.join(), pl, rf, ra, tf, ta].join("|");
+  if (sig === mxSig) return;
+  mxSig = sig;
+  const onPath = new Set();
+  for (let i = 0; i < pl && i < 9; i++) onPath.add((pa[9 + i] - 1) * 5 + pa[i] - 1);
+  for (let a = 0; a < 5; a++) for (let f = 0; f < 5; f++) {
+    const e = mxCells[a][f], k = m[a * 5 + f], idx = a * 5 + f;
+    const flags = [];
+    if (ra === a + 1 && rf === f + 1) flags.push("cradle moving here");
+    if (ta === a + 1 && tf === f + 1) flags.push("being tried");
+    if (fl[idx]) flags.push("ruled out");
+    if (onPath.has(idx)) flags.push("on the path");
+    e.className = "c" + (ra === a + 1 && rf === f + 1 ? " now" : "") + (ta === a + 1 && tf === f + 1 ? " try" : "") + (fl[idx] ? " fail" : "") + (onPath.has(idx) ? " path" : "");
+    e.style.background = "hsl(" + Math.round(150 - (k - 1) * 18.75) + " 58% 68%)";
+    e.textContent = "K" + k;
+    const lab = "F" + (f + 1) + " A" + (a + 1) + ": true level K" + k + (flags.length ? ", " + flags.join(", ") : "");
+    e.title = lab; e.setAttribute("aria-label", lab);
+  }
+}
+
+/* ---- event log from state changes ---- */
+function logEv(kind, text) {
+  evLog.push({t: gk("K_T_MS") / 1000, kind, text});
+  if (evLog.length > 400) evLog.shift();
+  logDirty = true;
+}
+function snap() {
+  return {t: gk("K_T_MS") / 1000, mode: gt("T_DM_MODE"), res: gt("T_DM_RESULT"), err: gt("T_DM_ERROR"), moves: gk("K_DM_MOVES"), panics: gk("K_DM_PANICS"),
+    level: gk("K_LEVEL"), quiet: gk("K_MO_QUIET"), hb: gt("T_HB_STATE"), cry: gt("T_CRY_STATE"), tf: gk("K_DM_TRYING_F"), ta: gk("K_DM_TRYING_A"), rest: gk("K_REST_S")};
+}
+function observe() {
+  const o = snap(), p = prev;
+  prev = o;
+  if (!p) { logEv("", "Start: baby at K" + o.level + (Y.matrix ? ", random matrix, seed " + Y.seed : ", Figure 4 matrix")); return; }
+  if (o.moves > p.moves) logEv("", "Move " + o.moves + ": trying F" + o.tf + " A" + o.ta);
+  if (p.mode === "JUDGING" && o.mode !== "JUDGING")
+    logEv(o.res === "BETTER" ? "good" : o.res === "PANIC" ? "bad" : "warn", "F" + p.tf + " A" + p.ta + " judged " + o.res);
+  if (o.panics > p.panics) logEv("bad", "Panic " + o.panics + " of 3");
+  if (o.mode !== p.mode && !["JUDGING", "JUST MOVED", "SETTLING"].includes(o.mode)) logEv(o.mode === "DONE" ? "good" : o.mode === "ERROR" ? "bad" : "", "Decision board: " + o.mode);
+  if (o.err !== p.err) o.err !== "-" ? logEv("bad", "Error: " + o.err) : logEv("good", "Error cleared");
+  if (o.quiet !== p.quiet) o.quiet ? logEv("bad", "Link lost: the motor holds the last regions") : logEv("good", "Link back: the motor listens again");
+  if (o.level !== p.level) logEv(o.level < p.level ? "good" : "warn", "Baby K" + p.level + " to K" + o.level);
+  if (o.hb !== p.hb) logEv(o.hb === "OK" ? "good" : "warn", "Heartbeat board: " + o.hb);
+  if (o.cry !== p.cry) logEv(o.cry === "OK" ? "good" : "warn", "Crying board: " + o.cry);
+  if (p.rest < 0 && o.rest >= 0) logEv(o.rest <= LIMIT_S ? "good" : "bad", "At rest (K1) after " + mmss(o.rest) + (o.rest <= LIMIT_S ? ", under 10 min" : ", over 10 min"));
+  if (p.t < LIMIT_S && o.t >= LIMIT_S && o.rest < 0) logEv("bad", "10 minutes passed and the baby is not at rest");
+}
+function renderLog() {
+  if (!logDirty) return;
+  logDirty = false;
+  const rows = evLog.slice(-150).reverse().map(e => '<li><time>' + mmss(e.t) + '</time><span class="' + e.kind + '">' + esc(e.text) + '</span></li>');
+  $("log").innerHTML = rows.join("") || '<li><span class="none">Nothing yet.</span></li>';
+}
+
+/* ---- headline ---- */
+function updateHead() {
+  const t = gk("K_T_MS") / 1000, rest = gk("K_REST_S"), mode = gt("T_DM_MODE");
+  setT($("yLevel"), "K" + gk("K_LEVEL"));
+  setT($("yStress"), "stress " + num(gk("K_STRESS"), 0) + " %, " + num(gk("K_BPM_TRUE"), 0) + " BPM, crying " + num(gk("K_CRY_TRUE"), 0) + " %");
+  setT($("yTime"), mmss(t));
+  setT($("ySpeedNow"), Y.skipping ? "skipping to the end" : Y.capped ? "stopped at 30:00, history full" : Y.paused ? "paused" : Y.speed + "× real time");
+  let s = "run", b, d = "F" + gk("K_DM_F") + " A" + gk("K_DM_A") + ", " + mode.toLowerCase() + ", move " + gk("K_DM_MOVES") + ", panics " + gk("K_DM_PANICS");
+  if (rest >= 0) { s = rest <= LIMIT_S ? "good" : "bad"; b = "At rest after " + mmss(rest) + (rest <= LIMIT_S ? ", under 10 min" : ", over 10 min"); d = "Decision board is done at F" + gk("K_DM_F") + " A" + gk("K_DM_A") + " with " + gk("K_DM_MOVES") + " moves."; }
+  else if (t >= LIMIT_S) { s = "bad"; b = "Over 10 min and not at rest yet"; }
+  else b = "Calming, " + mmss(LIMIT_S - t) + " left of the 10 min";
+  const v = $("yVerdict");
+  if (v.dataset.s !== s) v.dataset.s = s;
+  setT($("yVerdictB"), b); setT($("yVerdictS"), d);
+}
+
+/* ---- the charts of history ---- */
+const histArr = n => new Float32Array(M.HEAPF32.buffer, M._ry_hist(S[n]), CAP_S);
+function drawPanels(c, panels) {
+  const f = canvasFit(c);
+  if (!f) return;
+  const [g, W, H, d] = f, n = M._ry_hist_n();
+  const tmax = Math.min(CAP_S, Math.max(720, Math.ceil((n + 30) / 120) * 120));
+  const col = {ink: cssv("--ink"), soft: cssv("--soft"), edge: cssv("--edge"), bad: cssv("--bad"), true: cssv("--c-true"), meas: cssv("--c-meas"), alt: cssv("--c-alt")};
+  g.clearRect(0, 0, W, H);
+  const L = 38 * d, R = (panels.some(p => p.right) ? 38 : 12) * d, T = 4 * d, B = 22 * d, gap = 20 * d;
+  const total = panels.reduce((s, p) => s + (p.h || 1), 0), avail = H - T - B - gap * (panels.length - 1);
+  const X = s => L + s / tmax * (W - L - R), step = tmax <= 900 ? 120 : 300;
+  g.font = 11 * d + "px system-ui, sans-serif"; g.textBaseline = "middle";
+  let y0 = T, last;
+  for (const p of panels) {
+    const h = avail * (p.h || 1) / total, Yv = v => y0 + h - (v - p.ymin) / (p.ymax - p.ymin) * h;
+    g.lineWidth = d; g.strokeStyle = col.edge; g.fillStyle = col.soft;
+    g.globalAlpha = .7;
+    for (let s = 0; s <= tmax; s += step) { g.beginPath(); g.moveTo(X(s), y0); g.lineTo(X(s), y0 + h); g.stroke(); }
+    g.globalAlpha = 1;
+    g.textAlign = "right";
+    for (const [v, lab] of p.ticks) { g.globalAlpha = .7; g.beginPath(); g.moveTo(L, Yv(v)); g.lineTo(W - R, Yv(v)); g.stroke(); g.globalAlpha = 1; g.fillText(lab, L - 5 * d, Yv(v)); }
+    g.textAlign = "left";
+    for (const [v, lab] of p.right || []) g.fillText(lab, W - R + 5 * d, Yv(v));
+    g.strokeStyle = col.soft; g.beginPath(); g.moveTo(L, y0); g.lineTo(L, y0 + h); g.lineTo(W - R, y0 + h); g.stroke();
+    for (const s of p.series) {
+      const a = histArr(s.a);
+      g.strokeStyle = col[s.c]; g.lineWidth = (s.w || 2) * d; g.lineJoin = "round"; g.beginPath();
+      let on = false, py = 0, ex = 0, ey = 0, any = false;
+      for (let i = 0; i < n; i++) {
+        let v = a[i];
+        if (s.gap && v <= 0) { on = false; continue; }
+        if (s.conv) v = s.conv(v);
+        const x = X(i + 1), y = Yv(Math.max(p.ymin, Math.min(p.ymax, v)));
+        if (!on) g.moveTo(x, y); else { if (s.step) g.lineTo(x, py); g.lineTo(x, y); }
+        on = true; py = y; ex = x; ey = y; any = true;
+      }
+      g.stroke();
+      if (any) { g.fillStyle = col[s.c]; g.beginPath(); g.arc(ex, ey, 3.2 * d, 0, 7); g.fill(); }
+    }
+    if (p.limit && tmax >= LIMIT_S) {
+      g.setLineDash([5 * d, 4 * d]); g.strokeStyle = col.bad; g.lineWidth = 1.5 * d;
+      g.beginPath(); g.moveTo(X(LIMIT_S), y0); g.lineTo(X(LIMIT_S), y0 + h); g.stroke(); g.setLineDash([]);
+      g.fillStyle = col.bad; g.textAlign = "right"; g.fillText("10 min limit", X(LIMIT_S) - 5 * d, y0 + 9 * d);
+    }
+    g.fillStyle = col.ink; g.textAlign = "left"; g.font = "600 " + 11 * d + "px system-ui, sans-serif";
+    g.fillText(p.title, L + 6 * d, y0 + (p.limit ? 22 : 9) * d);
+    g.font = 11 * d + "px system-ui, sans-serif";
+    last = y0 + h; y0 += h + gap;
+  }
+  g.fillStyle = col.soft; g.textAlign = "center"; g.textBaseline = "top";
+  for (let s = 0; s <= tmax; s += step) g.fillText(mmss(s), Math.min(X(s), W - 12 * d), last + 5 * d);
+}
+const REGIONS = [{a: "H_REGION_F", c: "meas", step: true, gap: true, w: 3}, {a: "H_REGION_A", c: "alt", step: true, gap: true, w: 1.8}];
+const P_STRESS = {title: "Stress % (left), heart rate BPM (right)", h: 1.3, ymin: 0, ymax: 100, limit: true,
+  ticks: [[10, "10"], [30, "30"], [50, "50"], [70, "70"], [90, "90"]], right: [[10, "60"], [30, "100"], [50, "140"], [70, "180"], [90, "220"]],
+  series: [{a: "H_STRESS", c: "true"}, {a: "H_BPM_HB", c: "meas", gap: true, conv: b => (b - 40) / 2}]};
+const P_CRY = {title: "Crying volume %", ymin: 0, ymax: 100, ticks: [[0, "0"], [50, "50"], [100, "100"]],
+  series: [{a: "H_CRY_TRUE", c: "true"}, {a: "H_CRY_BOARD", c: "meas"}]};
+const P_REG = {title: "Regions the decision board sends: F and A", ymin: 0.5, ymax: 5.5, ticks: [1, 2, 3, 4, 5].map(v => [v, "" + v]), series: REGIONS};
+const P_DUTY = {title: "Motor duty %: F and A", ymin: 0, ymax: 100, ticks: [0, 25, 50, 75, 100].map(v => [v, "" + v]),
+  series: [{a: "H_DUTY_F", c: "meas", w: 2.5}, {a: "H_DUTY_A", c: "alt", w: 1.6}]};
+const P_BPM = {title: "Heart rate BPM", ymin: 40, ymax: 240, ticks: [60, 100, 140, 180, 220].map(v => [v, "" + v]),
+  series: [{a: "H_BPM_TRUE", c: "true"}, {a: "H_BPM_HB", c: "meas", gap: true}]};
+const DETAIL = {
+  heartbeat: {panels: [P_BPM], leg: '<span><i style="background:var(--c-true)"></i>BPM the LED shows</span><span><i style="background:var(--c-meas)"></i>BPM the board measures</span>', h: "Heart rate"},
+  crying: {panels: [P_CRY], leg: '<span><i style="background:var(--c-true)"></i>crying the speaker plays</span><span><i style="background:var(--c-meas)"></i>loudness the board sends</span>', h: "Crying volume"},
+  decision: {panels: [P_REG], leg: '<span><i style="background:var(--c-meas)"></i>F region</span><span><i style="background:var(--c-alt)"></i>A region</span>', h: "Regions sent"},
+  motor: {panels: [P_DUTY], leg: '<span><i style="background:var(--c-meas)"></i>duty F</span><span><i style="background:var(--c-alt)"></i>duty A</span>', h: "Motor duty"}
+};
+
+/* ---- running the simulation ---- */
+function stopCheck() {
+  if (gk("K_T_MS") >= CAP_S * 1000) {
+    Y.paused = true; Y.skipping = false; Y.capped = true;
+    if (!capNoted) { capNoted = true; logEv("warn", "30 minutes: the history is full, stopped"); }
+    syncSys();
+  } else if (Y.skipping && (gk("K_REST_S") >= 0 || gt("T_DM_MODE") === "DONE")) { Y.skipping = false; syncSys(); }
+}
+function runChunk(ms) {
+  M._ry_run(ms);
+  const t = gk("K_T_MS");
+  if (t - lastObs >= 200 || ms >= 1000) { lastObs = t; observe(); }
+  stopCheck();
+}
+function stepSim(dt) {
+  const t0 = performance.now();
+  if (Y.skipping) {
+    while (Y.skipping && performance.now() - t0 < 30) runChunk(1000);
+    return;
+  }
+  if (Y.paused) return;
+  Y.acc = Math.min(Y.acc + dt * Y.speed, 4000);
+  const chunk = Y.speed >= 16 ? 1000 : 250;
+  while (Y.acc >= 1 && !Y.paused && performance.now() - t0 < 30) {
+    const n = Math.min(Math.floor(Y.acc), chunk);
+    Y.acc -= n;
+    runChunk(n);
+  }
+}
+function restartSys() {
+  M._ry_ts(Y.ts); M._ry_reset(Y.seed, Y.matrix); M._ry_garble(Y.garble / 100);
+  for (let i = 0; i < 4; i++) M._ry_cut(i, Y.cut[i]);
+  Y.acc = 0; Y.skipping = false; Y.paused = false; Y.capped = false; capNoted = false;
+  evLog = []; logDirty = true; prev = null; lastObs = -1e9; mxSig = "";
+  observe();
+  syncSys();
+}
+function syncSys() {
+  for (const b of $("ySpeed").querySelectorAll("button")) b.setAttribute("aria-pressed", String(Number(b.dataset.v) === Y.speed));
+  $("yPause").textContent = Y.skipping ? "Stop" : Y.paused ? "Run" : "Pause";
+  $("ySkip").disabled = Y.skipping; $("ySkip").textContent = Y.skipping ? "Skipping…" : "Skip to end";
+  $("yGarbleV").textContent = Y.garble + " %";
+}
+let buses = [], dbuses = [], curBoard = "heartbeat";
+function bindSys() {
+  $("yPause").onclick = () => { if (Y.skipping) { Y.skipping = false; Y.paused = true; } else if (!Y.capped) Y.paused = !Y.paused; syncSys(); };
+  $("yReset").onclick = restartSys;
+  $("ySpeed").onclick = e => { const b = e.target.closest("button"); if (!b) return; Y.speed = Number(b.dataset.v); Y.skipping = false; syncSys(); };
+  $("ySkip").onclick = () => { if (Y.capped) return; Y.paused = false; Y.skipping = true; syncSys(); };
+  $("yMatrix").onchange = () => { Y.matrix = Number($("yMatrix").value); restartSys(); };
+  $("ySeed").onchange = () => { Y.seed = Math.max(1, Math.min(99999, Math.floor(Number($("ySeed").value)) || 1)); $("ySeed").value = Y.seed; restartSys(); };
+  $("yTs").onchange = () => { Y.ts = Number($("yTs").value); restartSys(); };
+  $("yGarble").oninput = () => { Y.garble = Number($("yGarble").value); M._ry_garble(Y.garble / 100); syncSys(); };
+  if (window.innerWidth < 700) $("ySet").open = false;
+  $("cards").innerHTML = BOARDS.map(b => '<a class="bd" href="#board/' + b.id + '" aria-label="' + b.name + ' board, open its details"><h3>' + b.name + ' <span>' + b.io + '</span></h3>' +
+    '<div class="bezel"><canvas class="scr" id="lcd_' + b.id + '"></canvas></div><p id="cp_' + b.id + '"></p><span class="more">Open the board</span></a>').join("");
+  buses = BUS.map((_, i) => makeBus(i, $("buses")));
+  buildMatrix();
+  $("mx").setAttribute("role", "group");
+}
+function frameSys(dt) {
+  stepSim(dt);
+  updateHead();
+  if (route.view === "system") {
+    for (const b of BOARDS) {
+      const g = fitScreen($("lcd_" + b.id));
+      if (g) drawBoard(b.id, g);
+      setT($("cp_" + b.id), cardText(b.id));
+    }
+    buses.forEach(updateBus);
+    updateMatrix();
+    setT($("yState"), "Decision board: " + gt("T_DM_MODE").toLowerCase() + " at F" + gk("K_DM_TRYING_F") + " A" + gk("K_DM_TRYING_A") + (gk("K_DM_WAIT_S") ? ", " + gk("K_DM_WAIT_S") + " s before it judges" : "") +
+      ". Cradle moving at F" + gk("K_ROCK_F") + " A" + gk("K_ROCK_A") + ".");
+    drawPanels($("tl"), [P_STRESS, P_CRY, P_REG]);
+    renderLog();
+  } else {
+    const g = fitScreen($("dLcd"));
+    if (g) drawBoard(curBoard, g);
+    setH($("dVals"), VALS[curBoard]().map(([k, v]) => "<tr><th scope=\"row\" style=\"font-weight:500;color:var(--ink)\">" + esc(k) + "</th><td class=\"n\">" + esc(v) + "</td></tr>").join(""));
+    dbuses.forEach(updateBus);
+    if (curBoard === "heartbeat") drawScope($("dScope"), waves("ry"), gk("K_T_MS"), "ry");
+    drawPanels($("dChart"), DETAIL[curBoard].panels);
+  }
+}
+function showBoard(id) {
+  if (!BOARDS.some(b => b.id === id)) id = "heartbeat";
+  curBoard = id;
+  const b = BOARDS.find(x => x.id === id), dt = DETAIL[id];
+  $("btabs").innerHTML = BOARDS.map(x => '<a href="#board/' + x.id + '"' + (x.id === id ? ' aria-current="true"' : "") + ">" + x.name + "</a>").join("");
+  $("dName").textContent = b.name + " board, " + b.io;
+  $("dWhat").textContent = b.what;
+  $("dPins").innerHTML = b.pins.map(p => "<tr><td><code>" + p[0] + "</code></td><td>" + p[1] + "</td><td>" + esc(p[2]) + "</td></tr>").join("");
+  $("dBuses").innerHTML = ""; dbuses = b.buses.map(i => makeBus(i, $("dBuses")));
+  $("dScopeCard").hidden = id !== "heartbeat";
+  $("dChartH").textContent = dt.h + " over the run";
+  $("dLeg").innerHTML = dt.leg;
+  $("dVals")._h = null;
+}
+
+/* =============== circuits =============== */
+function makeViewer(host, p) {
+  host.innerHTML = '<div class="vwr"><div class="vtools"><button class="btn" data-a="in" aria-label="Zoom in">+</button><button class="btn" data-a="out" aria-label="Zoom out">&minus;</button>' +
+    '<button class="btn" data-a="reset">Fit</button><button class="btn" data-a="full" aria-pressed="false">Full screen</button></div>' +
+    '<div class="vp" tabindex="0" role="img" aria-label="Breadboard drawing: ' + esc(p.title) + '. Keys: plus and minus zoom, arrows move, 0 fits, F full screen."><img draggable="false" alt="" src="' + p.svg + '"></div>' +
+    '<div class="vhint">Drag to move. Ctrl and wheel, pinch or + and − to zoom.</div></div>';
+  const wrap = host.firstChild, vp = wrap.querySelector(".vp"), img = vp.querySelector("img");
+  let z = 1, x = 0, y = 0;
+  const apply = () => { img.style.transform = "translate(" + x + "px," + y + "px) scale(" + z + ")"; wrap.classList.toggle("zoomed", z > 1); vp.style.cursor = z > 1 ? "grab" : ""; };
+  const clamp = () => { const w = vp.clientWidth, h = vp.clientHeight; x = Math.min(0, Math.max(w - w * z, x)); y = Math.min(0, Math.max(h - h * z, y)); };
+  const zoomAt = (px, py, nz) => { nz = Math.max(1, Math.min(12, nz)); x = px - (px - x) * nz / z; y = py - (py - y) * nz / z; z = nz; clamp(); apply(); };
+  const mid = f => zoomAt(vp.clientWidth / 2, vp.clientHeight / 2, z * f);
+  const full = on => {
+    wrap.classList.toggle("full", on); document.body.style.overflow = on ? "hidden" : "";
+    const b = wrap.querySelector('[data-a=full]'); b.textContent = on ? "Close" : "Full screen"; b.setAttribute("aria-pressed", String(on));
+    z = 1; x = y = 0; apply(); vp.focus({preventScroll: true});
+  };
+  wrap.querySelector(".vtools").onclick = e => {
+    const a = e.target.closest("button"); if (!a) return;
+    const k = a.dataset.a;
+    if (k === "in") mid(1.5); else if (k === "out") mid(1 / 1.5); else if (k === "reset") { z = 1; x = y = 0; apply(); }
+    else full(!wrap.classList.contains("full"));
+  };
+  const ptrs = new Map(); let lastD = 0;
+  vp.onpointerdown = e => { ptrs.set(e.pointerId, {x: e.clientX, y: e.clientY}); vp.setPointerCapture(e.pointerId); lastD = 0; };
+  vp.onpointermove = e => {
+    const p0 = ptrs.get(e.pointerId); if (!p0) return;
+    if (ptrs.size === 1 && z > 1) { x += e.clientX - p0.x; y += e.clientY - p0.y; clamp(); apply(); }
+    p0.x = e.clientX; p0.y = e.clientY;
+    if (ptrs.size === 2) {
+      const [a, b] = [...ptrs.values()], r = vp.getBoundingClientRect(), dd = Math.hypot(a.x - b.x, a.y - b.y);
+      if (lastD) zoomAt((a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top, z * dd / lastD);
+      lastD = dd;
+    }
+  };
+  vp.onpointerup = vp.onpointercancel = e => { ptrs.delete(e.pointerId); lastD = 0; };
+  vp.onwheel = e => {
+    if (!e.ctrlKey && !wrap.classList.contains("full")) return;
+    e.preventDefault(); const r = vp.getBoundingClientRect(); zoomAt(e.clientX - r.left, e.clientY - r.top, z * (e.deltaY < 0 ? 1.2 : 1 / 1.2));
+  };
+  vp.ondblclick = e => { const r = vp.getBoundingClientRect(); if (z > 1) { z = 1; x = y = 0; apply(); } else zoomAt(e.clientX - r.left, e.clientY - r.top, 3); };
+  vp.onkeydown = e => {
+    const k = e.key, s = 60;
+    if (k === "+" || k === "=") mid(1.5); else if (k === "-") mid(1 / 1.5); else if (k === "0") { z = 1; x = y = 0; apply(); }
+    else if (k === "f" || k === "F") full(!wrap.classList.contains("full"));
+    else if (k === "Escape" && wrap.classList.contains("full")) full(false);
+    else if (k === "ArrowLeft") { x += s; clamp(); apply(); } else if (k === "ArrowRight") { x -= s; clamp(); apply(); }
+    else if (k === "ArrowUp") { y += s; clamp(); apply(); } else if (k === "ArrowDown") { y -= s; clamp(); apply(); }
+    else return;
+    e.preventDefault();
+  };
+  wrap.onkeydown = e => { if (e.key === "Escape" && wrap.classList.contains("full")) full(false); };
+}
+function showCircuits(modId, propId) {
+  let mod = CIRCUITS.find(c => c.module === modId) || CIRCUITS[0];
+  $("cMods").innerHTML = CIRCUITS.map(c => '<a href="#circuits/' + c.module + '"' + (c === mod ? ' aria-current="true"' : "") + ">" + esc(c.label) +
+    (c.proposals.length > 1 ? " (" + c.proposals.length + ")" : "") + "</a>").join("");
+  const props = mod.proposals;
+  if (!props.length) {
+    $("cProps").innerHTML = "";
+    $("cBody").innerHTML = '<p class="empty">No drawing for this module yet. Drawings are read from <code>submodules/' + esc(mod.module) + '/hardware/proposals/*/breadboard.svg</code> when the page is built.</p>';
+    return;
+  }
+  const p = props.find(x => x.id === propId) || props.find(x => x.recommended) || props[0];
+  $("cProps").innerHTML = props.map(x => '<a href="#circuits/' + mod.module + "/" + encodeURIComponent(x.id) + '"' + (x === p ? ' aria-current="true"' : "") + "><b>" + esc(x.title) +
+    (x.recommended ? '<span class="badge">Recommended</span>' : "") + "</b><span>" + (x.parts ? x.parts + " parts" : "one drawing") + "</span></a>").join("");
+  $("cBody").innerHTML = '<div id="cView"></div><div class="card pc"><h2>' + esc(p.title) + (p.recommended ? '<span class="badge">Recommended</span>' : "") + "</h2>" +
+    (p.parts ? '<p class="hint">' + p.parts + " parts</p>" : "") + (p.text ? "<p>" + esc(p.text) + "</p>" : "") +
+    (p.pros.length ? '<h3>For</h3><ul class="pro">' + p.pros.map(s => "<li>" + esc(s) + "</li>").join("") + "</ul>" : "") +
+    (p.cons.length ? '<h3>Against</h3><ul class="con">' + p.cons.map(s => "<li>" + esc(s) + "</li>").join("") + "</ul>" : "") + "</div>";
+  makeViewer($("cView"), p);
+}
+
+/* =============== routes =============== */
+const VIEWS = {system: "v-sim", board: "v-sim", heartbeat: "v-heartbeat", circuits: "v-circuits", wiring: "v-wiring"};
+const TITLES = {system: "System", board: "Boards", heartbeat: "Heartbeat bench", circuits: "Circuits", wiring: "Wiring"};
+const WHAT = {
+  system: "All four boards running their real code, calming a simulated baby: watch the screens, the bytes on Bus 11 to 14 and the search through the matrix. Goal: at rest (K1) within 10 minutes.",
+  board: "One board at a time: its screen as the code draws it, its live numbers, its pins and the Buses it uses."
+};
+let route = {view: "system"}, shownView = null;
+function parseHash() {
+  const p = decodeURIComponent(location.hash.replace(/^#\/?/, "")).split("/");
+  let v = p[0] || "system";
+  if (v === "backbone") v = "wiring";
+  if (v === "boards") v = "board";
+  if (!VIEWS[v]) v = "system";
+  return {view: v, a: p[1], b: p[2]};
+}
+function show() {
+  route = parseHash();
+  const id = VIEWS[route.view];
+  for (const s of document.querySelectorAll(".view")) s.hidden = s.id !== id;
+  for (const a of $("nav").querySelectorAll("a")) { if (a.dataset.v === route.view) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); }
+  document.title = TITLES[route.view] + " - RYB 033 websim";
+  const sim = id === "v-sim";
+  if (sim) {
+    $("simTitle").textContent = TITLES[route.view];
+    $("simWhat").textContent = WHAT[route.view];
+    $("sysBody").hidden = route.view !== "system";
+    $("boardBody").hidden = route.view !== "board";
+    if (route.view === "board") showBoard(route.a);
+  }
+  if (route.view === "circuits") showCircuits(route.a, route.b);
+  if (shownView !== null && shownView !== route.view) {
+    window.scrollTo(0, 0);
+    const h = document.querySelector("#" + id + " h1"); if (h) h.focus({preventScroll: true});
+  }
+  shownView = route.view;
+}
+window.addEventListener("hashchange", show);
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(100, now - last); last = now;
+  try {
+    if (route.view === "heartbeat") frameBench(dt);
+    else if (route.view === "system" || route.view === "board") frameSys(dt);
+  } catch (e) { console.error(e); }
+  requestAnimationFrame(frame);
+}
+
+HeartSim().then(m => {
+  M = m;
+  for (const n of Object.keys(RECS)) {
+    const d = b64(RECS[n]), p = M._malloc(d.length); M.HEAPU8.set(d, p);
+    const b = TRUTH[n], q = M._malloc(b.length * 8); M.HEAPF64.set(b, q >> 3);
+    recs[n] = {p, len: d.length, q, n: b.length};
+  }
+  bindBench(); bindSys(); restart(); restartSys(); show();
+  requestAnimationFrame(frame);
+});
+}
+</script>
+</body>
+</html>

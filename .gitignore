@@ -1,0 +1,28 @@
+# team 32's repository, linked here for reference only
+/RYB-032
+
+# libpynq, unzip the course zip here: unzip libpynq-5EWC0-2023-v0.2.6.zip -d vendor/
+/vendor/
+
+# personal editor settings (example in docs/pynq/)
+.vscode/
+
+# built programs: never copy a laptop build to the board
+main
+submodules/heartbeat/tests/test_beat
+submodules/decision-making/tests/test_decide
+submodules/motor-driver/tests/test_drive
+integration/tests/test_system
+*.o
+*.a
+build/
+
+.DS_Store
+__pycache__/
+*.pyc
+~$*.docx
+*.zip
+submodules/heartbeat/tests/test_simple
+submodules/heartbeat/tests/*.out
+submodules/decision-making/tests/test_simple
+submodules/motor-driver/tests/test_simple

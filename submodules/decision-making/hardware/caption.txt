@@ -1,0 +1,7 @@
+title: Decision board: backbone wires only
+parts: 0
+recommended: yes
+
+No circuit: five wires put the decision board on the backbone. Bus 11 and Bus 12 bring the BPM and the crying level into A0 and A2 (the two UART inputs); AR1 and AR3 (the two UART outputs; the shield does not pass outputs on the A pins) send the F and A regions on Bus 13 and Bus 14; GND to Serial GND gives every board the same ground. Each wire may go straight from screw to screw; the drawing takes it through one breadboard row.
++ nothing to build or adjust
+- A1 and A3 are outputs on A-pins: check them on the scope; if one stays silent, move it to a free AR pin

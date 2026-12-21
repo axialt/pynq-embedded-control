@@ -1,0 +1,9 @@
+title: Phototransistor straight into A1
+parts: 3
+recommended: no
+
+An SFH309FA phototransistor lets the LED's light through to a 10 kΩ trimmer; a 470 nF capacitor smooths the PWM and the node goes straight to A1, no chip.
++ three parts, no chip, only 3.3 V
++ the phototransistor gives far more current than a photodiode
+- its daylight filter barely sees a red or green LED: check on the real wrist first
+- no buffer: A1's 3.3 k load and mains hum on the high impedance node, and the gain can only be turned down

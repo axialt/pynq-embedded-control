@@ -1,0 +1,9 @@
+title: BC550 level shifter and IRF540
+parts: 13
+recommended: no
+
+A BC550C per channel pulls the IRF540's gate between 0 and 12 V through a 1 k pull-up; it needs no chip but it inverts the PWM, so the firmware would need an INVERT define.
++ full 12 V gate drive and a 0.08 ohm switch, fast edges
++ no op-amp, only bin transistors
+- inverting: a crash that zeroes the duty, or a floating pin, runs the motor at full speed unless the 10 k pull-ups hold
+- as many parts as proposal A and a firmware change

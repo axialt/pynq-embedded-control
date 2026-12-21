@@ -1,0 +1,9 @@
+title: Two LM741 stages with a low-pass
+parts: 18
+recommended: no
+
+Two LM741 in a row: a fixed gain of 23 with a 3.3 kHz RC low-pass, then a trimmer for 0 to 100 (0 to 2300 in all). The same C3 and 3.3 V divider hand the audio to A0.
++ Enough gain for a quiet cradle (70 dB at the microphone) and a bandwidth of 10 kHz or more at any setting
++ The low-pass removes hiss and everything above 3 kHz before the ADC
+- 18 parts and two chips: more to build, more places for a wiring mistake
+- Two stages with a lot of gain pick up hum and the 1 kHz motor ripple more easily

@@ -1,0 +1,19 @@
+# Test D2 as a script (optional; typing the lines by hand is just as good).
+# Channel 2 keeps the crying input alive so that no crying warning appears.
+2 30
+1 60
+wait 8
+1 150
+wait 8
+1 240
+wait 8
+1 250
+wait 8
+1 once 260
+wait 5
+1 once 0
+wait 5
+1 off
+wait 8
+1 on
+wait 8

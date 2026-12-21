@@ -1,0 +1,9 @@
+title: Photodiode and Schmitt trigger, digital pin
+parts: 5
+recommended: no
+
+The same photodiode and trimmer, but two SN74HC14 gates turn the light into a clean 0 / 3.3 V pulse for the digital pin AR2, one pulse per beat; the firmware counts edges instead of reading the ADC.
++ no op-amp and no 5 V, the pulse is already a logic level
++ very little noise sensitivity once the trimmer is right
+- the trimmer window is narrow (full light about 3 to 3.5 V): too low misses beats, too high gives false ones
+- needs a new edge-counting detector in the firmware (beat.c reads the ADC)

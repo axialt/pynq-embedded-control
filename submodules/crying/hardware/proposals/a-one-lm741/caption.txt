@@ -1,0 +1,9 @@
+title: One LM741, trimmer for the gain
+parts: 14
+recommended: yes
+
+One LM741 amplifies the microphone 1 to 456 times (a trimmer sets it once) around a 6 V mid-supply. C3 and a 3.3 V divider hand the audio to A0 as a wave around 1.4 to 1.65 V, and the program computes the loudness.
++ Fewest parts (14) and one chip: quickest to build and to debug
++ A microphone swing of 3 to 30 mV peak to peak (80 to 100 dB) reaches 1 V or more at the op-amp, as the demo asks
+- Top gain is limited by the 741's 1 MHz: 456 gives a 2.2 kHz bandwidth, 1000 would not fit
+- Quieter than 80 dB at the microphone may not reach the 1 V peak to peak (then take B or C)
