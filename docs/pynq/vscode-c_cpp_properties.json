@@ -1,0 +1,48 @@
+// Example IntelliSense settings for VS Code's C/C++ extension.
+// Copy this file to .vscode/c_cpp_properties.json in your own clone (git ignores .vscode/).
+// It only changes the underlining and the "go to definition" in the editor. It does not
+// change how the code is built: the build is `make` on the board.
+//
+// It expects libpynq unzipped inside the repository, in vendor/ (git ignores it):
+//   unzip libpynq-5EWC0-2023-v0.2.6.zip -d vendor/
+// Change the folder name below if your libpynq version is different.
+{
+    "configurations": [
+        {
+            "name": "Mac",
+            "includePath": [
+                "${workspaceFolder}/vendor/libpynq-5EWC0-2023-v0.2.6/library/",
+                "${workspaceFolder}/vendor/libpynq-5EWC0-2023-v0.2.6/platform/"
+            ],
+            "defines": ["_POSIX_C_SOURCE=200809L"],
+            "compilerPath": "/usr/bin/clang",
+            "cStandard": "c99",
+            "intelliSenseMode": "macos-clang-arm64"
+        },
+        {
+            "name": "Linux",
+            "includePath": [
+                "${workspaceFolder}/vendor/libpynq-5EWC0-2023-v0.2.6/library/",
+                "${workspaceFolder}/vendor/libpynq-5EWC0-2023-v0.2.6/platform/"
+            ],
+            "defines": ["_POSIX_C_SOURCE=200809L"],
+            "compilerPath": "/usr/bin/gcc",
+            "cStandard": "c99",
+            "intelliSenseMode": "linux-gcc-x64"
+        },
+        {
+            "name": "Win32",
+            "includePath": [
+                "${workspaceFolder}/vendor/libpynq-5EWC0-2023-v0.2.6/library/",
+                "${workspaceFolder}/vendor/libpynq-5EWC0-2023-v0.2.6/platform/"
+            ],
+            "defines": ["_POSIX_C_SOURCE=200809L"],
+            // MinGW gcc, for example from MSYS2. For Microsoft's compiler use
+            // "compilerPath": "cl.exe" and "intelliSenseMode": "windows-msvc-x64".
+            "compilerPath": "C:/msys64/ucrt64/bin/gcc.exe",
+            "cStandard": "c99",
+            "intelliSenseMode": "windows-gcc-x64"
+        }
+    ],
+    "version": 4
+}
